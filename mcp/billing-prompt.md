@@ -43,6 +43,8 @@ bridge plan feature add pro analytics
 bridge plan list
 ```
 
+**A workspace with no plan has no limits.** Bridge puts no workspace on a plan by itself: a new workspace picks one on the frontend's plan page (the paywall sends a workspace with no plan there; bridge-svelte's billing routes) or signs up through a plan's sign-up link. Until it holds a plan, every `@RequireQuota` lets it through. If the developer wants every new workspace to start on the free plan, say so plainly: that is the frontend's paywall (choosing the free plan takes effect at once, no checkout); an API with no frontend moves each workspace itself, with `set_tenant_plan` (MCP) or the plan picker on the workspace in the dashboard. Never promise a limit to a workspace that holds no plan.
+
 A usage price (`--usage-price "api.calls 0.002 USD/month included 10000"`) makes a metric metered: past what is included it bills per unit and never refuses.
 
 ## Plan limits — one decorator on the handler that creates the thing
@@ -167,7 +169,7 @@ Run the terminal checks. If you have a browser tool, run the browser checks too.
 2. `bridge plan list`: the plans, prices, trials, features and limits are what the developer asked for.
 3. `bridge stripe status`: payments are connected (in test mode while developing).
 4. `bridge flag get <key>` for each plan-feature flag: the rule names `bridge:billing.entitlement.<feature>`.
-5. Call the limited handler at the limit with a signed-in person's token (`curl -i -X POST -H "Authorization: Bearer <token>" http://localhost:3000/tickets`, once more than the plan allows): every call under the limit answers `2xx`, the next answers `402` with `"code": "QUOTA_EXCEEDED"`, `metric`, `used`, `limit` and `fix`. The same call with no token answers `401`.
+5. Put a test workspace on the plan first (`set_tenant_plan`, or the dashboard), wait a few seconds and sign in again: a plan change ends the workspace's sessions, and a token from before it is refused `401` (`revoked`). Then call the limited handler at the limit with that person's token (`curl -i -X POST -H "Authorization: Bearer <token>" http://localhost:3000/tickets`, once more than the plan allows): every call under the limit answers `2xx`, the next answers `402` with `"code": "QUOTA_EXCEEDED"`, `metric`, `used`, `limit` and `fix`. The same call with no token answers `401`.
 6. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
 
 ### Browser checks

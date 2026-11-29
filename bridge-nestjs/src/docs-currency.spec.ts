@@ -449,3 +449,17 @@ describe('the 1.0 checks themselves', () => {
     for (const md of fine) expect({ md, found: unknownCommands(md, COMMANDS) }).toEqual({ md, found: [] });
   });
 });
+
+// A cold assistant (TBP-355, 29 Nov) built a limited endpoint from these guides and told the developer that every new workspace starts
+// on the free plan: Bridge puts no workspace on a plan by itself, and a workspace with no plan has no limits. The billing guide says so,
+// and its terminal check puts the test workspace on the plan and signs in again first.
+describe('the billing guide says a workspace with no plan has no limits (TBP-355 cold run)', () => {
+  const billing = readFileSync(join(REPO, 'mcp', 'billing-prompt.md'), 'utf8');
+  it('says it, and how a workspace gets its plan', () => {
+    expect(billing).toContain('A workspace with no plan has no limits');
+    expect(billing).toContain('set_tenant_plan');
+  });
+  it('the terminal check signs in again after the plan change', () => {
+    expect(billing).toMatch(/Put a test workspace on the plan first[^\n]*sign in again/);
+  });
+});
