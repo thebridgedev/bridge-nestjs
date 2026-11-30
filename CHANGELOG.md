@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## [1.0.0-alpha.7] - 2026-11-30
 
-Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.17 (a hold's `confirm({ level })`); it does not build on an older one.
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.18 (a hold's `confirm({ level })`); it does not build on an older one.
 
 ### Fixed
 
