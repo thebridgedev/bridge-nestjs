@@ -1,5 +1,6 @@
 # Test that the packed package installs cleanly with NestJS 10, 11 and 12, and
-# that a real app boots with the guard on each (TBP-760)
+# that a real app boots with the guard on each (TBP-760). The supported versions: the oldest and newest are proven
+# here before every publish (TBP-825).
 name: Test install
 
 on:
@@ -7,6 +8,8 @@ on:
     branches: [main, v1]
   push:
     branches: [main, v1]
+  # publish-pipeline.yml needs it on a version tag: a failure on any NestJS version blocks the publish (TBP-825).
+  workflow_call:
 
 jobs:
   install-test:

@@ -10,7 +10,7 @@ The Bridge for NestJS backends: every request's access token checked against the
 npm i @nebulr-group/bridge-nestjs@alpha
 ```
 
-Node 20.19 or later, NestJS 10, 11 or 12.
+**Supported versions:** NestJS 10, 11 and 12, on Node 20.19 or later (peer ranges `@nestjs/common ^10.0.0 || ^11.0.0 || ^12.0.0`, `@nestjs/core ^10.0.0 || ^11.0.0 || ^12.0.0`; `engines.node >=20.19.0`). The oldest and newest are installed and booted from the packed package before every publish.
 
 ## Set up
 
