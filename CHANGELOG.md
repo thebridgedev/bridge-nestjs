@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.workspaceFlags(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds). Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.18.
+
 ## [1.0.0-alpha.7] - 2026-11-30
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.18 (a hold's `confirm({ level })`); it does not build on an older one.

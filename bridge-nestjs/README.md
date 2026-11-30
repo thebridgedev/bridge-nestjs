@@ -176,6 +176,29 @@ A plan feature (a yes/no the plan sells) is a flag like every other gate: rule i
 
 Only when the developer explicitly asks for no flag: `@RequireEntitlement('analytics')` on a handler or controller (or `BridgeQuotaService.assertEntitlement(req, key)`) refuses with `403 ENTITLEMENT_REQUIRED` unless the plan includes the feature. It asks the flag `bridge:billing.entitlement.<key>`, so it never reads the plan itself.
 
+## A scheduled job: one workspace, no request
+
+A job or an admin task that serves many workspaces has no request to read from. `BridgeService` reads one workspace's flags and limits with the app key:
+
+```ts
+@Injectable()
+export class NightlyExports {
+  constructor(private readonly bridge: BridgeService) {}
+
+  @Cron('0 2 * * *')
+  async run() {
+    for (const workspaceId of await this.workspaces.ids()) {
+      const flags = await this.bridge.workspaceFlags(workspaceId);
+      if (!flags.enabled('export-csv')) continue;
+      const seats = await this.bridge.quota('seats', { workspace: workspaceId });
+      if (seats !== null && seats.used >= seats.limit) await this.remindToUpgrade(workspaceId);
+    }
+  }
+}
+```
+
+The results are the app key's: rules on the workspace's plan and on the key's privileges apply, and rules on a person (a role, a user, an email, a percentage by user) never match. Bridge decides which workspaces the key reaches; a workspace of another app is refused, and the refusal is thrown. While Bridge cannot answer, every flag gives its fallback and `quota` throws. Each answer is kept per workspace for 30 seconds (`workspaceReadsTtlMs` in `BridgeModule.forRoot`; 0 asks every time), so a change in the dashboard shows after that at the latest. Needs `appKey` and the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.18.
+
 ## Management client
 
 `BridgeManagementService` calls Bridge's API with your app key:

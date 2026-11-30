@@ -4,6 +4,7 @@ import type {
   BridgeServer,
   FlagSet,
   Hint,
+  QuotaSnapshot,
   RequestLike,
   VerifyOptions,
 } from '@nebulr-group/bridge-auth-core/server';
@@ -69,6 +70,29 @@ export class BridgeService implements OnModuleDestroy {
    */
   visitorFlags(hints: Readonly<Record<string, Hint>> = {}): Promise<FlagSet> {
     return this.server.flags.forVisitor(hints);
+  }
+
+  /**
+   * One workspace's flag results, for code with no request in hand: a
+   * scheduled job or an admin task that serves many workspaces. Read with
+   * the app key and `Bridge-Workspace`, so the results are the key's: rules
+   * on the workspace's plan and the key's privileges apply, rules on a person
+   * never match. Bridge's refusal (a workspace of another app) is thrown;
+   * while Bridge cannot answer, every flag gives its fallback. Kept for
+   * `workspaceReadsTtlMs` (30 s by default). Needs the app key.
+   */
+  workspaceFlags(workspaceId: string, hints: Readonly<Record<string, Hint>> = {}): Promise<FlagSet> {
+    return this.server.flags.forWorkspace(workspaceId, hints);
+  }
+
+  /**
+   * A metric's quota for a named workspace, with no caller (a scheduled job):
+   * `{ used, limit, policy, … }`, or null when the plan sets no limit. Read
+   * with the app key; throws when Bridge cannot answer. Kept for
+   * `workspaceReadsTtlMs`. For a request's caller, use `BridgeQuotaService`.
+   */
+  quota(metric: string, options: { readonly workspace: string }): Promise<QuotaSnapshot | null> {
+    return this.server.usage.quota(metric, options);
   }
 
   /** Whether a boolean flag is on for the caller. Off unless Bridge said on. */

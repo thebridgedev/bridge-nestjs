@@ -43,6 +43,7 @@ function serverFor(options: BridgeModuleOptions): BridgeServer {
     ...(options.usageStore === undefined ? {} : { usageStore: options.usageStore }),
     ...(options.maxQueuedReports === undefined ? {} : { maxQueuedReports: options.maxQueuedReports }),
     ...(options.maxQueuedAgeMs === undefined ? {} : { maxQueuedAgeMs: options.maxQueuedAgeMs }),
+    ...(options.workspaceReadsTtlMs === undefined ? {} : { workspaceReadsTtlMs: options.workspaceReadsTtlMs }),
     log: (message, details) => (options.debug ? logger.debug(details === undefined ? message : `${message} ${JSON.stringify(details)}`) : undefined),
   });
 }
