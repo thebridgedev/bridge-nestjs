@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.16 (a hold's `confirm({ level })`); it does not build on an older one.
+
+### Fixed
+
+- **`@RequireQuota` with `current` holds in a burst.** Requests close together could all get the last unit of a gauge limit: the unit was let go at the confirm while the new count waited in the batch, so the next request saw the old level. The count is now taken after the handler and sent with the confirm, and Bridge sets the level in the same step that lets the hold go; exactly the plan's number of requests succeed and the rest get `402 QUOTA_EXCEEDED`. With a Bridge that does not take a level yet, the confirm is sent as before and the level reported from the batch. A counter (`@RequireQuota` without `current`) was already counted at the confirm; its burst is now tested too.
+
 ## [1.0.0-alpha.5] - Unreleased
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.14.

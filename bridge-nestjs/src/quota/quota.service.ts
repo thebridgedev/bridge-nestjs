@@ -322,6 +322,11 @@ export class BridgeQuotaService {
     });
   }
 
+  /** A gauge's count from `current`: a whole number of 0 or more, or it throws saying what came back. */
+  countOf(metric: string, current: QuotaCount): Promise<number> {
+    return this.count(current, metric);
+  }
+
   private async count(current: QuotaCount, metric: string): Promise<number> {
     const value = typeof current === 'function' ? await current() : current;
     if (!Number.isInteger(value) || value < 0) {
