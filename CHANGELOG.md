@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-alpha.6] - 2026-11-30
+
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.17.
+
+### Changed
+
+- **On auth-core 1.0.0-alpha.17.** The plugin now installs the auth-core alpha that carries the sign-in methods, login security, login polish and profile work (M42, M43, M45, TBP-835). Docs follow the 1.0 command tree and privilege names; no change to the plugin's own API.
+
 ## [1.0.0-alpha.5] - Unreleased
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.14.
