@@ -20,7 +20,8 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | Several flags | `@RequireFlag({ any: ['a', 'b'] })` or `{ all: [...] }` |
 | A value inside the handler (a page size, a variant) | `@Flag('key', fallback)` as a parameter |
 | Several values, or a reason | `@Flags()` (a `FlagSet`) or `BridgeService.flags(request)` |
-| Code with no request (a job, startup) | `BridgeService.visitorFlags(hints)`: public flags only |
+| Code with no request, for anyone (startup, a public job) | `BridgeService.visitorFlags(hints)`: public flags only |
+| A scheduled job or admin task for one workspace | `BridgeService.workspaceFlags(workspaceId)` and `quota(metric, { workspace })`, with the app key |
 
 All of them need the module (`BridgeModule.forRoot(...)`, see the integration guide) and the guard on the route: the guard reads the caller's results once per request and the decorators use them.
 
@@ -105,6 +106,24 @@ banner(@Flag('signup-banner', false) show: boolean) { … }
 ```
 
 For code with no request: `this.bridge.visitorFlags({ country: 'SE' })` with facts your server knows.
+
+## A scheduled job: one workspace, no request
+
+A job that serves many workspaces reads each one with the app key. The results are the key's: rules on the workspace's plan and the key's privileges apply, rules on a person never match.
+
+```ts
+@Cron('0 2 * * *')
+async nightly() {
+  for (const workspaceId of await this.workspaces.ids()) {
+    const flags = await this.bridge.workspaceFlags(workspaceId);
+    if (!flags.enabled('export-csv')) continue;
+    const seats = await this.bridge.quota('seats', { workspace: workspaceId });
+    if (seats !== null && seats.used >= seats.limit) await this.remindToUpgrade(workspaceId);
+  }
+}
+```
+
+Bridge refuses a workspace of another app (thrown). While Bridge cannot answer, every flag gives its fallback and `quota` throws, so the job fails closed. Each answer is kept 30 seconds per workspace (`workspaceReadsTtlMs`; 0 asks every time).
 
 ## Keys
 
