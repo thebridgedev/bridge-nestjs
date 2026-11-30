@@ -232,7 +232,10 @@ export class BridgeQuotaService {
     }
     try {
       if (opts.current !== undefined) {
-        this.server.usage.set(actor, metric, await this.count(opts.current, metric));
+        // The time is taken before counting: Bridge keeps the level counted last, so this count, read before another
+        // request's create and sent after it, never puts the gauge below what exists.
+        const countedAt = new Date();
+        this.server.usage.set(actor, metric, await this.count(opts.current, metric), { countedAt });
         return;
       }
       const key = opts.idempotencyKey !== undefined ? this.idempotencyKeyFor(req, metric, opts.idempotencyKey) : undefined;

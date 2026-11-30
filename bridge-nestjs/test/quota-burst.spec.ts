@@ -1,9 +1,9 @@
-import { Controller, INestApplication, Post } from '@nestjs/common';
+import { Controller, Delete, INestApplication, Post } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { BridgeError, type Actor, type BridgeServer, type QuotaSnapshot } from '@nebulr-group/bridge-auth-core/server';
-import { BridgeAuthGuard, BridgeQuotaInterceptor, BridgeQuotaService, BridgeService, RequireQuota } from '../src';
+import { BridgeAuthGuard, BridgeQuotaInterceptor, BridgeQuotaService, BridgeService, RequireQuota, SyncQuota } from '../src';
 import { BRIDGE_OPTIONS, BRIDGE_SERVER } from '../src/options';
 
 /**
@@ -18,6 +18,10 @@ const actor: Actor = { kind: 'person', id: 'usr-1', personId: 'usr-1', workspace
 
 /** What the app has made: the count a gauge's `current` reads. */
 let made: string[] = [];
+/** TBP-991: a delete's count, read and then slow to come back, as a database's answer can be. */
+let deleteCounted = false;
+let deleteGate: Promise<void> = Promise.resolve();
+let deleteDelayMs: () => number = () => 0;
 
 @Controller()
 class Burst {
@@ -27,6 +31,22 @@ class Burst {
     // The work takes a moment, as a database write does.
     await new Promise((resolve) => setImmediate(resolve));
     made.push('ticket');
+    return { ok: true, n: made.length };
+  }
+
+  @Delete('tickets')
+  @SyncQuota('tickets', {
+    current: async () => {
+      const n = made.length;
+      deleteCounted = true;
+      await deleteGate;
+      await new Promise((resolve) => setTimeout(resolve, deleteDelayMs()));
+      return n;
+    },
+  })
+  async remove() {
+    await new Promise((resolve) => setImmediate(resolve));
+    made.pop();
     return { ok: true, n: made.length };
   }
 
@@ -88,8 +108,9 @@ function fakeBilling(options: { batchMs: number; refuseLevelOnConfirm?: boolean;
         },
       };
     },
-    set(_actor: Actor, metric: string, value: number) {
-      const at = Date.now();
+    set(_actor: Actor, metric: string, value: number, setOptions?: { countedAt?: Date }) {
+      // auth-core stamps a level with when it was counted, or else with when it was handed over.
+      const at = setOptions?.countedAt?.getTime() ?? Date.now();
       const timer = setTimeout(() => {
         timers.delete(timer);
         setLevel(metric, value, at);
@@ -111,6 +132,9 @@ describe('TBP-989: requests close together never get past a plan limit', () => {
 
   const start = async (options: Parameters<typeof fakeBilling>[0]) => {
     made = [];
+    deleteCounted = false;
+    deleteGate = Promise.resolve();
+    deleteDelayMs = () => 0;
     billing = fakeBilling(options);
     const server = { check: async () => ({ ok: true, actor }), close: async () => undefined, flags: { forRequest: async () => ({}) }, usage: billing.usage } as unknown as BridgeServer;
     const moduleRef = await Test.createTestingModule({
@@ -185,6 +209,44 @@ describe('TBP-989: requests close together never get past a plan limit', () => {
     expect((await post('/tickets')).status).toBe(201);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(billing.used('tickets')).toBe(1);
+  });
+
+  describe('TBP-991: after a delete, the gauge never reads lower than what exists', () => {
+    const del = (path: string) => request(app.getHttpServer()).delete(path).set('authorization', 'Bearer a.b.c');
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('a delete counted before a create but reported after it: its older, lower count never replaces the newer level', async () => {
+      await start({ batchMs: 0 });
+      expect(statuses(await oneAfterAnother('/tickets', 2))).toEqual([201, 201]);
+      // The delete counts what is left (1) and its answer is slow to come back.
+      let open!: () => void;
+      deleteGate = new Promise((resolve) => (open = resolve));
+      const deleting = del('/tickets').then((answer) => answer);
+      while (!deleteCounted) await new Promise((resolve) => setImmediate(resolve));
+      // Meanwhile a create takes the free unit: 2 exist, and the gauge says 2.
+      expect((await post('/tickets')).status).toBe(201);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      open();
+      expect((await deleting).status).toBe(200);
+      await settled();
+      expect(made).toHaveLength(2);
+      expect(billing.used('tickets')).toBe(2);
+      // So two at once: only one fits.
+      expect(statuses(await Promise.all([post('/tickets'), post('/tickets')]))).toEqual([201, 402]);
+      expect(made).toHaveLength(LIMIT);
+    });
+
+    it('rounds of creates and deletes in parallel: never more exist than the limit, and the gauge never reads lower than what exists', async () => {
+      await start({ batchMs: 0 });
+      let seed = 7;
+      deleteDelayMs = () => (seed = (seed * 31 + 11) % 17) % 6;
+      for (let round = 0; round < 12; round++) {
+        await Promise.all([post('/tickets'), del('/tickets'), post('/tickets'), post('/tickets'), del('/tickets'), post('/tickets')]);
+        await settled();
+        expect(made.length).toBeLessThanOrEqual(LIMIT);
+        expect(billing.used('tickets')).toBeGreaterThanOrEqual(made.length);
+      }
+    });
   });
 
   describe('a counter', () => {

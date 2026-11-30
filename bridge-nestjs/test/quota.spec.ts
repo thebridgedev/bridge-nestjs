@@ -268,7 +268,7 @@ describe('plan limit decorators', () => {
       const answer = await call('post', '/tickets');
       expect(answer.status).toBe(201);
       expect(order).toEqual(['hold', 'handler', 'confirm', 'set']);
-      expect(set).toHaveBeenCalledWith(actor, 'tickets', 3);
+      expect(set).toHaveBeenCalledWith(actor, 'tickets', 3, { countedAt: expect.any(Date) });
     });
 
     it('in gauge mode sets nothing when the limit refuses', async () => {
@@ -291,7 +291,7 @@ describe('plan limit decorators', () => {
       const answer = await call('delete', '/tickets/1');
       expect(answer.status).toBe(200);
       expect(order).toEqual(['handler', 'set']);
-      expect(set).toHaveBeenCalledWith(actor, 'tickets', 4);
+      expect(set).toHaveBeenCalledWith(actor, 'tickets', 4, { countedAt: expect.any(Date) });
       expect(hold).not.toHaveBeenCalled();
     });
 
@@ -381,7 +381,7 @@ describe('plan limit decorators', () => {
     it('sets a gauge from a count function, and never throws when the count is wrong', async () => {
       const { quota, req } = asked();
       await quota.sync(req, 'tickets', async () => 7);
-      expect(set).toHaveBeenCalledWith(actor, 'tickets', 7);
+      expect(set).toHaveBeenCalledWith(actor, 'tickets', 7, { countedAt: expect.any(Date) });
       await expect(quota.sync(req, 'tickets', () => 1.5)).resolves.toBeUndefined();
     });
 
