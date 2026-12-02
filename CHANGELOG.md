@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.19 (`createBridgeServer` takes `packages`).
+
+### Added
+
+- **The backend shows in the app's command center.** With the app key, the module tells Bridge once at start that this backend runs bridge-nestjs and which version, so the command center lists it without anyone signing in (auth-core, which comes with it, is not listed beside it). Nothing waits for it; a failure is logged with `debug` and never stops the start.
+
 ## [1.0.0-alpha.7] - 2026-11-30
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.18 (a hold's `confirm({ level })`); it does not build on an older one.

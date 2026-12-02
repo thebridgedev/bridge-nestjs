@@ -8,6 +8,7 @@ import { BridgeQuotaInterceptor } from './quota/quota.interceptor';
 import { BridgeQuotaService } from './quota/quota.service';
 import { BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleAsyncOptions, type BridgeModuleOptions } from './options';
 import { BridgeMeterInterceptor } from './usage/meter';
+import { VERSION } from './version';
 import { BridgeWebhookGuard } from './webhooks/webhook.guard';
 
 const EXPORTS = [BRIDGE_OPTIONS, BRIDGE_SERVER, BridgeService, BridgeAuthGuard, BridgeManagementService, BridgeMeterInterceptor, BridgeQuotaService, BridgeQuotaInterceptor, BridgeWebhookGuard];
@@ -43,6 +44,9 @@ function serverFor(options: BridgeModuleOptions): BridgeServer {
     ...(options.usageStore === undefined ? {} : { usageStore: options.usageStore }),
     ...(options.maxQueuedReports === undefined ? {} : { maxQueuedReports: options.maxQueuedReports }),
     ...(options.maxQueuedAgeMs === undefined ? {} : { maxQueuedAgeMs: options.maxQueuedAgeMs }),
+    // With the app key, auth-core tells Bridge once at start that this backend runs bridge-nestjs, so the app's command
+    // center lists it without anyone signing in. Never waited for; a failure is logged and dropped.
+    packages: [{ name: 'bridge-nestjs', version: VERSION }],
     log: (message, details) => (options.debug ? logger.debug(details === undefined ? message : `${message} ${JSON.stringify(details)}`) : undefined),
   });
 }
