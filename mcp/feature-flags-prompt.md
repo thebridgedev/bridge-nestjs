@@ -19,9 +19,9 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | A whole endpoint | `@RequireFlag('key')` on the handler or controller, or a rule's `featureFlag` |
 | Several flags | `@RequireFlag({ any: ['a', 'b'] })` or `{ all: [...] }` |
 | A value inside the handler (a page size, a variant) | `@Flag('key', fallback)` as a parameter |
-| Several values, or a reason | `@Flags()` (a `FlagSet`) or `BridgeService.flags(request)` |
-| Code with no request, for anyone (startup, a public job) | `BridgeService.visitorFlags(hints)`: public flags only |
-| A scheduled job or admin task for one workspace | `BridgeService.workspaceFlags(workspaceId)` and `quota(metric, { workspace })`, with the app key |
+| Several values, or a reason | `@Flags()` (a `FlagSet`) or `BridgeService.flags.forRequest(request)` |
+| Code with no request, for anyone (startup, a public job) | `BridgeService.flags.forVisitor(hints)`: public flags only |
+| A scheduled job or admin task for one workspace | `BridgeService.flags.forWorkspace(workspaceId)` and `quota(metric, { workspace })`, with the app key |
 
 All of them need the module (`BridgeModule.forRoot(...)`, see the integration guide) and the guard on the route: the guard reads the caller's results once per request and the decorators use them.
 
@@ -43,7 +43,7 @@ export class ReportsController {
 }
 ```
 
-`@RequireFeatureFlag` is the same decorator under its 0.x name. A rule does the same without a decorator: `{ path: '/reports/**', privilege: 'AUTHENTICATED', featureFlag: 'reports' }`.
+`@RequireFeatureFlag` is the same decorator under its 0.x name. A rule does the same without a decorator: `{ match: '/reports/**', featureFlag: 'reports' }`.
 
 ### The refusals
 
@@ -67,7 +67,7 @@ home(@Flags() flags: FlagSet) {
 }
 ```
 
-`BridgeService.enabled(request, key)` and `BridgeService.flags(request)` do the same outside a decorator. A value whose type does not match the fallback gives the fallback.
+`BridgeService.enabled(request, key)` and `BridgeService.flags.forRequest(request)` do the same outside a decorator. A value whose type does not match the fallback gives the fallback.
 
 ## Configure the flag and its rule
 
@@ -91,7 +91,7 @@ Who should get a feature (everyone, a share, a plan, named workspaces) is the de
 There is nothing to keep current. For each request the guard asks Bridge for the caller's results, once, and the decorators share that answer. A flag turned off, a rule changed or a plan upgraded in Bridge applies from the next request: no restart, no cache to clear, and no live connection to hold open. Bridge sends no webhook for flag changes, and the server needs none.
 
 - **Signed-in callers and keys:** asked per request, never cached across requests.
-- **Visitors** (a `@Public()` route with no credential, or `visitorFlags()`): only flags marked public give a result; an answer is kept 10 seconds per set of facts, so a busy public route does not ask Bridge each time.
+- **Visitors** (a `@Public()` route with no credential, or `flags.forVisitor()`): only flags marked public give a result; an answer is kept 10 seconds per set of facts, so a busy public route does not ask Bridge each time.
 - **A long-running job:** ask again at each unit of work instead of keeping one `FlagSet` for the job's life.
 - **When Bridge cannot answer:** every flag gives its fallback, so a gate stays closed (`@RequireFlag` refuses) and `@Flag` returns the fallback you wrote.
 
@@ -105,7 +105,7 @@ A flag marked public (`bridge flag create <key> --public`, or `bridge flag updat
 banner(@Flag('signup-banner', false) show: boolean) { … }
 ```
 
-For code with no request: `this.bridge.visitorFlags({ country: 'SE' })` with facts your server knows.
+For code with no request: `this.bridge.flags.forVisitor({ country: 'SE' })` with facts your server knows.
 
 ## A scheduled job: one workspace, no request
 
@@ -115,7 +115,7 @@ A job that serves many workspaces reads each one with the app key. The results a
 @Cron('0 2 * * *')
 async nightly() {
   for (const workspaceId of await this.workspaces.ids()) {
-    const flags = await this.bridge.workspaceFlags(workspaceId);
+    const flags = await this.bridge.flags.forWorkspace(workspaceId);
     if (!flags.enabled('export-csv')) continue;
     const seats = await this.bridge.quota('seats', { workspace: workspaceId });
     if (seats !== null && seats.used >= seats.limit) await this.remindToUpgrade(workspaceId);
@@ -133,7 +133,7 @@ A key passes a flag gate when the flag's rule matches the key's privileges; othe
 
 - **Always `403 FEATURE_OFF`:** work out what the rule gives a caller with `bridge flag eval <key> --context '<the caller's facts as JSON>'`; read the rule with `bridge flag rule show <key>`.
 - **`@Flag` always gives the fallback:** the route has no guard (no credential is read), the fallback's type differs from the flag's, or it is a `@Public()` route and the flag is not public.
-- **A route rule never matches:** write `path` as the route is declared, with the global prefix (`/api/reports/:id`), not as a concrete URL.
+- **A route rule never matches:** write `match` as the route is declared, with the global prefix (`/api/reports/:id`), not as a concrete URL.
 
 ## Verify
 

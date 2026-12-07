@@ -19,8 +19,8 @@ describe('BridgeService: one workspace, with no request', () => {
   beforeEach(() => { calls.length = 0; });
 
   it('reads a workspace\'s flags with the hints given, and no hints by default', async () => {
-    expect((await service.workspaceFlags('w1', { region: 'eu' })).enabled('export-csv')).toBe(true);
-    await service.workspaceFlags('w2');
+    expect((await service.flags.forWorkspace('w1', { region: 'eu' })).enabled('export-csv')).toBe(true);
+    await service.flags.forWorkspace('w2');
     expect(calls).toEqual([['forWorkspace', 'w1', { region: 'eu' }], ['forWorkspace', 'w2', {}]]);
   });
 
@@ -32,7 +32,7 @@ describe('BridgeService: one workspace, with no request', () => {
   it('lets a refusal or an outage from auth-core through as it came', async () => {
     const refused = Object.assign(new Error('forbidden'), { status: 403 });
     const failing = new BridgeService({ ...server, flags: { forWorkspace: async () => { throw refused; } }, usage: { quota: async () => { throw refused; } } } as unknown as BridgeServer);
-    await expect(failing.workspaceFlags('other-app')).rejects.toBe(refused);
+    await expect(failing.flags.forWorkspace('other-app')).rejects.toBe(refused);
     await expect(failing.quota('seats', { workspace: 'other-app' })).rejects.toBe(refused);
   });
 });
@@ -62,9 +62,9 @@ describe('BridgeModule: one workspace, with no request, through the module', () 
   it('reads with the app key and Bridge-Workspace, and keeps the answer per workspace', async () => {
     const { app, keyReads } = await appWith();
     const bridge = app.get(BridgeService);
-    expect((await bridge.workspaceFlags('w1')).enabled('export-csv')).toBe(true);
-    expect((await bridge.workspaceFlags('w1')).enabled('export-csv')).toBe(true);
-    expect((await bridge.workspaceFlags('w2')).enabled('export-csv')).toBe(false);
+    expect((await bridge.flags.forWorkspace('w1')).enabled('export-csv')).toBe(true);
+    expect((await bridge.flags.forWorkspace('w1')).enabled('export-csv')).toBe(true);
+    expect((await bridge.flags.forWorkspace('w2')).enabled('export-csv')).toBe(false);
     expect(keyReads).toEqual([{ key: 'app-key-for-tests', workspace: 'w1' }, { key: 'app-key-for-tests', workspace: 'w2' }]);
     await app.close();
   });
@@ -72,8 +72,8 @@ describe('BridgeModule: one workspace, with no request, through the module', () 
   it('passes workspaceReadsTtlMs on: 0 asks every time', async () => {
     const { app, keyReads } = await appWith({ workspaceReadsTtlMs: 0 });
     const bridge = app.get(BridgeService);
-    await bridge.workspaceFlags('w1');
-    await bridge.workspaceFlags('w1');
+    await bridge.flags.forWorkspace('w1');
+    await bridge.flags.forWorkspace('w1');
     expect(keyReads).toHaveLength(2);
     await app.close();
   });

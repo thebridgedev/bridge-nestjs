@@ -53,7 +53,7 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
         global: true,
         defaultAccess: 'protected',
         rules: [
-          { path: '/health', privilege: 'ANONYMOUS' },
+          { match: '/health', public: true },
         ],
       },
     }),
@@ -85,7 +85,7 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
           global: true,
           defaultAccess: 'protected',
           rules: [
-            { path: '/health', privilege: 'ANONYMOUS' },
+            { match: '/health', public: true },
           ],
         },
       }),
@@ -124,26 +124,25 @@ BRIDGE_DEBUG=true
 
 ### Route rules reference
 
-A route rule's `privilege` says whether the route needs a signed-in caller (`'ANONYMOUS'` or `'AUTHENTICATED'`). Who gets the route is a flag: the rule's `featureFlag`, or `@RequireFeatureFlag` on the handler. The flag's rule says why (a privilege such as `privileges contains "users:write"`, a plan feature, a rollout).
+A route rule's `public: true` opens the route to everyone; without it the route needs a valid credential. Who gets the route is a flag: the rule's `featureFlag`, or `@RequireFlag` on the handler. The flag's rule says why (a privilege such as `privileges contains "users:write"`, a plan feature, a rollout).
 
 ```typescript
 interface RouteRule {
-  /** REST URL wildcard pattern (e.g. "/account/subscription/**") */
-  path?: string;
-
-  /** GraphQL operation name, case-sensitive camelCase (e.g. "listUsers") */
-  graphqlOperation?: string;
-
-  /** Does the route need a signed-in caller? */
-  privilege: RoutePrivilege;
-
-  /** Who gets the route — a flag whose rule says why.
-   *  Off → 402 FEATURE_NOT_IN_PLAN / 403 FEATURE_NOT_PERMITTED / 403 FEATURE_OFF. */
+  /** An HTTP route as declared, `*` one segment, `**` any number (e.g. "/account/subscription/**") */
+  match?: string;
+  /** A GraphQL resolver as `Type.field` (e.g. "Query.listUsers") */
+  graphqlField?: string;
+  /** Limit a `match` rule to one HTTP method */
+  method?: string;
+  /** Open to everyone, as @Public(). Without it the route needs a valid credential. */
+  public?: boolean;
+  /** Who gets the route: a flag whose rule says why.
+   *  Off → 402 FEATURE_NOT_IN_PLAN / 403 FEATURE_OFF. */
   featureFlag?: FeatureFlagRequirement;
 }
 ```
 
-Provide either `path` (REST), `graphqlOperation` (GraphQL), or both.
+Give `match` (REST) or `graphqlField` (GraphQL). The keys are bridge-svelte's where they mean the same (`match`, `public`, `featureFlag`). The older `path` (the same as `match`) and `privilege` (`'ANONYMOUS'` is `public: true`, `'AUTHENTICATED'` is a rule without `public`) still work, log once that they are deprecated, and go in the next major version.
 
 **Examples:**
 
@@ -155,33 +154,25 @@ BridgeModule.forRoot({
     defaultAccess: 'protected',
     rules: [
       // Public endpoints (no auth required)
-      { path: '/health', privilege: 'ANONYMOUS' },
-      { path: '/webhooks/*', privilege: 'ANONYMOUS' },
+      { match: '/health', public: true },
+      { match: '/webhooks/*', public: true },
 
       // Any valid token (user JWT or API token)
-      { path: '/api/status', privilege: 'AUTHENTICATED' },
+      { match: '/api/status' },
 
       // Who gets it is a flag (e.g. `manage-users` ruled `privileges contains "users:write"`)
-      { path: '/users/*', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
-      { path: '/account/subscription/*', privilege: 'AUTHENTICATED', featureFlag: 'manage-billing' },
+      { match: '/users/*', featureFlag: 'manage-users' },
+      { match: '/account/subscription/*', featureFlag: 'manage-billing' },
 
       // GraphQL operation rules
-      { graphqlOperation: 'listUsers', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
-      { graphqlOperation: 'deleteUser', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
+      { graphqlField: 'Query.listUsers', featureFlag: 'manage-users' },
+      { graphqlField: 'Mutation.deleteUser', featureFlag: 'manage-users' },
     ],
   },
 })
 ```
 
-> For a feature a plan sells, list it on the plans (`bridge plan feature add <plan> <feature>`) and rule the flag `bridge:billing.entitlement.<feature> eq true`. A rule that passes anything other than `'ANONYMOUS'` / `'AUTHENTICATED'` as `privilege`, or a `plans` / `entitlement` key, stops the app at startup with an error naming the flag setup to use instead.
-
-### RoutePrivilege type reference
-
-```typescript
-type RoutePrivilege =
-  | 'ANONYMOUS'       // No authentication required
-  | 'AUTHENTICATED';  // Any valid credential (user JWT or API token)
-```
+> For a feature a plan sells, list it on the plans (`bridge plan feature add <plan> <feature>`) and rule the flag `bridge:billing.entitlement.<feature> eq true`.
 
 ### GuardConfig type reference
 

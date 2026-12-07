@@ -115,8 +115,8 @@ BridgeModule.forRoot({
     global: true,
     defaultAccess: 'protected',
     rules: [
-      { path: '/health', privilege: 'ANONYMOUS' },
-      { path: '/webhooks/*', privilege: 'ANONYMOUS' },
+      { match: '/health', public: true },
+      { match: '/webhooks/*', public: true },
     ],
   },
 })

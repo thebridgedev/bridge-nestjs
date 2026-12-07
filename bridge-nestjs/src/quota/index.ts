@@ -6,6 +6,7 @@ export {
   REQUIRED_QUOTA_KEY,
   SYNC_QUOTA_KEY,
   REQUIRED_ENTITLEMENT_KEY,
+  type QuotaWorkspace,
   type QuotaTenant,
   type QuotaCounter,
   type RequireQuotaOptions,

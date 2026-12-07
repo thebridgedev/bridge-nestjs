@@ -86,19 +86,19 @@ BridgeModule.forRoot({
   guard: {
     global: true,
     rules: [
-      { path: '/health', privilege: 'ANONYMOUS' },
-      { path: '/webhooks/**', privilege: 'ANONYMOUS' },
-      { path: '/reports/*', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
+      { match: '/health', public: true },
+      { match: '/webhooks/**', public: true },
+      { match: '/reports/*', featureFlag: 'reports' },
     ],
   },
 });
 ```
 
-`privilege` in a rule is only `ANONYMOUS` (open to everyone) or `AUTHENTICATED` (a valid credential). A `path` is matched against the route as declared (`/reports/:id`, with any global prefix), never the URL the client sent: `*` is one segment, `**` any number. GraphQL resolvers use `graphqlField: 'Query.catalog'`. A decorator on the handler wins over a rule. The feature-flags guide covers refusals (`403 FEATURE_OFF`, `402 FEATURE_NOT_IN_PLAN`).
+`public: true` in a rule opens the route to everyone; without it the route needs a valid credential. A `match` is matched against the route as declared (`/reports/:id`, with any global prefix), never the URL the client sent: `*` is one segment, `**` any number. GraphQL resolvers use `graphqlField: 'Query.catalog'`. A decorator on the handler wins over a rule. The feature-flags guide covers refusals (`403 FEATURE_OFF`, `402 FEATURE_NOT_IN_PLAN`).
 
 ## Keys
 
-A request with `x-api-key` reaches a route only when a flag gates it and the flag is on for the key (put the key's privilege in the flag's rule), or when the route is open on purpose (`@Public()`, an `ANONYMOUS` rule, or `guard.defaultAccess: 'public'`). Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
+A request with `x-api-key` reaches a route only when a flag gates it and the flag is on for the key (put the key's privilege in the flag's rule), or when the route is open on purpose (`@Public()`, a `public: true` rule, or `guard.defaultAccess: 'public'`). Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
 
 ```ts
 @RequireFlag('reports')   // rule: privileges contains reports:read, which the key holds

@@ -3,12 +3,18 @@ import type { BridgeServerOptions } from '@nebulr-group/bridge-auth-core/server'
 /** A flag requirement: one flag, any of several, or all of several. */
 export type FeatureFlagRequirement = string | { any: string[] } | { all: string[] };
 
-/** Whether a route needs a signed-in caller. */
+/**
+ * Whether a route needs a signed-in caller.
+ * @deprecated A rule's `privilege` is going: `'ANONYMOUS'` is `public: true`, and `'AUTHENTICATED'` is a rule without
+ * `public`. Still works.
+ */
 export type RoutePrivilege = 'ANONYMOUS' | 'AUTHENTICATED';
 
 /**
  * A rule for routes you would rather list in one place than decorate. A
- * decorator on the handler wins over a rule.
+ * decorator on the handler wins over a rule. The keys are bridge-svelte's
+ * where they mean the same (`match`, `public`, `featureFlag`); `method` and
+ * `graphqlField` are an API's own.
  */
 export interface RouteRule {
   /**
@@ -17,6 +23,8 @@ export interface RouteRule {
    * as it was declared (`/users/:id`, with any global prefix), never against
    * the URL the client sent: `/users/*` covers `@Get('users/:id')`.
    */
+  match?: string;
+  /** @deprecated The old name of `match`. Still works. */
   path?: string;
   /**
    * A GraphQL resolver, as `Type.field` from your schema (`Query.catalog`,
@@ -24,10 +32,18 @@ export interface RouteRule {
    * the operation's name, which the client chooses, never decides.
    */
   graphqlField?: string;
-  /** Limit a `path` rule to one HTTP method. */
+  /** Limit a `match` rule to one HTTP method. */
   method?: string;
-  /** `ANONYMOUS`: open to everyone. `AUTHENTICATED`: needs a valid credential. */
-  privilege: RoutePrivilege;
+  /**
+   * Open to everyone, signed in or not (as `@Public()`). Without it the route
+   * needs a valid credential, whatever `defaultAccess` says.
+   */
+  public?: boolean;
+  /**
+   * @deprecated `'ANONYMOUS'` is `public: true`; `'AUTHENTICATED'` is a rule
+   * without `public`. Still works.
+   */
+  privilege?: RoutePrivilege;
   /** The flag (or flags) that must be on for the caller. */
   featureFlag?: FeatureFlagRequirement;
 }
@@ -85,7 +101,7 @@ export interface BridgeModuleOptions {
    * and sent again counts once. Without it, usage waits in memory only.
    */
   usageStore?: BridgeServerOptions['usageStore'];
-  /** How long `BridgeService.workspaceFlags` and `quota(metric, { workspace })` keep an answer per workspace. 0 asks every time. @default 30000 */
+  /** How long `BridgeService.flags.forWorkspace` and `quota(metric, { workspace })` keep an answer per workspace. 0 asks every time. @default 30000 */
   workspaceReadsTtlMs?: number;
   /** The most reports kept while Bridge cannot take them. @default 10000 */
   maxQueuedReports?: number;

@@ -115,7 +115,7 @@ BridgeModule.forRoot({
   guard: {
     global: true,
     rules: [
-      { path: '/webhooks/*', privilege: 'ANONYMOUS' },
+      { match: '/webhooks/*', public: true },
     ],
   },
 })

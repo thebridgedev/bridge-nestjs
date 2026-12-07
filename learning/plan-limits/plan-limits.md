@@ -63,7 +63,7 @@ export class TicketsController {
 }
 ```
 
-`current` receives a `QuotaTenant` (`t.id` is the verified workspace id, `t.userId` the person, `t.actor` the verified caller) and the controller instance, so it can use the controller's services. After a 2xx the gauge is set to your count, so Bridge's copy heals itself if it ever missed an update. There is no decrement: every create and delete sends the whole count.
+`current` receives a `QuotaWorkspace` (`t.id` is the verified workspace id, `t.userId` the person, `t.actor` the verified caller) and the controller instance, so it can use the controller's services. After a 2xx the gauge is set to your count, so Bridge's copy heals itself if it ever missed an update. There is no decrement: every create and delete sends the whole count.
 
 **Seats** are a built-in metric, `seats`, counted from membership: set its limit with `bridge plan limit set <plan> seats=5`. Bridge counts the workspace's active members, pending invites included, so the app does not pass `current` for it.
 

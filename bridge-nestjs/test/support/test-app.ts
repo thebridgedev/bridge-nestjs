@@ -143,9 +143,9 @@ export async function startApp(issuer: SignedIssuer, overrides: Partial<BridgeMo
         guard: {
           global: true,
           rules: [
-            { path: '/open/**', privilege: 'ANONYMOUS' },
-            { path: '/beta', privilege: 'AUTHENTICATED', featureFlag: 'beta' },
-            { path: '/items/*', privilege: 'AUTHENTICATED', featureFlag: 'beta' },
+            { match: '/open/**', public: true },
+            { match: '/beta', featureFlag: 'beta' },
+            { match: '/items/*', featureFlag: 'beta' },
           ],
         },
         ...overrides,

@@ -35,6 +35,7 @@ import { BridgeService } from '../bridge.service';
 import { billingLockedFrom } from './billing-locked';
 
 export { BillingLockedException, type BillingLockedBody } from './billing-locked';
+import { deprecated } from '../deprecated';
 import { BRIDGE_DEFAULTS, BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleOptions } from '../options';
 
 /** Body of the 402 a request at its plan limit is refused with. */
@@ -144,8 +145,14 @@ export class BridgeQuotaService {
     return actor;
   }
 
-  /** The verified workspace id of this request's caller ('' when there is none). */
+  /** @deprecated Use `workspaceIdFor(req)`: the same id ("workspace", never "tenant": naming table D5). Still works. */
   tenantIdFor(req: unknown): string {
+    deprecated('BridgeQuotaService.tenantIdFor()', 'BridgeQuotaService.workspaceIdFor()');
+    return this.workspaceIdFor(req);
+  }
+
+  /** The verified workspace id of this request's caller ('' when there is none). */
+  workspaceIdFor(req: unknown): string {
     const actor = typeof req === 'object' && req !== null ? this.bridge.actorOf(req) : null;
     return actor?.workspaceId ?? '';
   }
@@ -310,7 +317,7 @@ export class BridgeQuotaService {
    * the same workspace for the same metric still maps to one.
    */
   idempotencyKeyFor(req: unknown, metric: string, clientKey: string): string {
-    const digest = createHash('sha256').update(`${this.tenantIdFor(req)}\u0000${metric}\u0000${clientKey}`).digest('hex');
+    const digest = createHash('sha256').update(`${this.workspaceIdFor(req)}\u0000${metric}\u0000${clientKey}`).digest('hex');
     return `idem-${digest}`;
   }
 

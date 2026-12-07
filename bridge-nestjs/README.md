@@ -64,7 +64,7 @@ While Bridge cannot be checked the guard answers `503` with `Retry-After`, never
 
 `@AcceptAuth('jwt')` takes only a person's token; `@AcceptAuth('api_token')` only a key.
 
-**A key is refused on a route no flag gates.** A request with `x-api-key` reaches a route only when `@RequireFlag` (or a rule's `featureFlag`) gates it and the flag is on for the key, so put the key's privilege in the flag's rule; or when you open the route on purpose with `@Public()`, an `ANONYMOUS` rule or `guard.defaultAccess: 'public'`. Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
+**A key is refused on a route no flag gates.** A request with `x-api-key` reaches a route only when `@RequireFlag` (or a rule's `featureFlag`) gates it and the flag is on for the key, so put the key's privilege in the flag's rule; or when you open the route on purpose with `@Public()`, a `public: true` rule or `guard.defaultAccess: 'public'`. Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
 
 ```ts
 @RequireFlag('reports')   // the flag's rule: the key's privilege
@@ -91,7 +91,7 @@ banner() { … }
 home(@Flag('home-hero', 'classic') hero: string) { … }
 ```
 
-For code with no request (a job, a startup task), `BridgeService.visitorFlags({ country: 'SE' })` gives the same results. What you pass are facts your server knows; never pass what the caller sent as a fact. An answer is kept for ten seconds per set of facts, so a busy public route does not ask Bridge each time. While Bridge cannot answer, every flag gives its fallback and the route is still served. Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.11.
+For code with no request (a job, a startup task), `BridgeService.flags.forVisitor({ country: 'SE' })` gives the same results. What you pass are facts your server knows; never pass what the caller sent as a fact. An answer is kept for ten seconds per set of facts, so a busy public route does not ask Bridge each time. While Bridge cannot answer, every flag gives its fallback and the route is still served. Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.11.
 
 ## Every gate is a flag
 
@@ -112,7 +112,7 @@ A refusal says why:
 | 402 | `FEATURE_NOT_IN_PLAN` | A plan feature keeps the flag off: an upgrade would turn it on. `feature` names it, `fix` is your `manageRoute`. |
 | 403 | `FEATURE_OFF` | Anything else. |
 
-Flags are worked out by Bridge for the caller: the person whose token came with the request, or the key. A key passes a gate when the flag's rule matches the key's privileges, and gets `403 FEATURE_OFF` when it does not. `@Flags()` gives the whole set; `BridgeService.flags(request)` the same outside a decorator.
+Flags are worked out by Bridge for the caller: the person whose token came with the request, or the key. A key passes a gate when the flag's rule matches the key's privileges, and gets `403 FEATURE_OFF` when it does not. `@Flags()` gives the whole set; `BridgeService.flags.forRequest(request)` the same outside a decorator.
 
 Route rules do the same from one list:
 
@@ -120,16 +120,16 @@ Route rules do the same from one list:
 guard: {
   global: true,
   rules: [
-    { path: '/webhooks/**', privilege: 'ANONYMOUS' },
-    { path: '/beta/**', privilege: 'AUTHENTICATED', featureFlag: 'beta' },
-    { path: '/reports/*', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
-    { graphqlField: 'Query.catalog', privilege: 'ANONYMOUS' },
-    { graphqlField: 'Mutation.deleteNote', privilege: 'AUTHENTICATED', featureFlag: 'notes-delete' },
+    { match: '/webhooks/**', public: true },
+    { match: '/beta/**', featureFlag: 'beta' },
+    { match: '/reports/*', featureFlag: 'reports' },
+    { graphqlField: 'Query.catalog', public: true },
+    { graphqlField: 'Mutation.deleteNote', featureFlag: 'notes-delete' },
   ],
 }
 ```
 
-A `path` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`.
+A `match` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`.
 
 A GraphQL call is matched by `graphqlField` rules only, on the resolver it runs: `Type.field` from your schema. Each field a document asks for is checked on its own, so the operation's name, which the client chooses, cannot open or skip a gate. `@Public()` and `@RequireFlag()` on a resolver work as on a controller.
 
@@ -188,7 +188,7 @@ export class NightlyExports {
   @Cron('0 2 * * *')
   async run() {
     for (const workspaceId of await this.workspaces.ids()) {
-      const flags = await this.bridge.workspaceFlags(workspaceId);
+      const flags = await this.bridge.flags.forWorkspace(workspaceId);
       if (!flags.enabled('export-csv')) continue;
       const seats = await this.bridge.quota('seats', { workspace: workspaceId });
       if (seats !== null && seats.used >= seats.limit) await this.remindToUpgrade(workspaceId);
@@ -253,15 +253,15 @@ receive(@WebhookEvent() event: BridgeWebhookEvent) {
 | `@CurrentUser()`, `@CurrentTenant()`, `BridgeUser`, `BridgeTenant` | `@CurrentActor()` (`personId`, `workspaceId`, …) |
 | `@RequirePrivilege()`, `tokenPrivilege` in a rule | A flag whose rule names the privilege, with `@RequireFlag` |
 | `@RequireFeatureFlag(...)` | Unchanged; `@RequireFlag` is the same decorator |
-| `RouteRule.privilege`, `guard.global`, `guard.defaultAccess`, `@Public()`, `@AcceptAuth()` | Unchanged for a person's request. A key is refused on a route with no flag gate unless the route is open (`@Public()`) |
+| `RouteRule.privilege` (now `public: true`, or no `public`), `guard.global`, `guard.defaultAccess`, `@Public()`, `@AcceptAuth()` | Unchanged for a person's request. A key is refused on a route with no flag gate unless the route is open (`@Public()`) |
 | A rule's `graphqlOperation` | `graphqlField: 'Query.field'`, or a decorator on the resolver. The module refuses to start with `graphqlOperation` |
-| A rule's `path` matched against the URL | Matched against the declared route: write it as declared (`/users/*` or `/users/:id`), not as a concrete URL |
+| A rule's `path` (now `match`) matched against the URL | Matched against the declared route: write it as declared (`/users/*` or `/users/:id`), not as a concrete URL |
 | `@RequireQuota`, `@SyncQuota`, `@RequireEntitlement`, `BridgeQuotaService` | Unchanged. `current` gets `{ id, userId, actor, request }` (no `scope`), and `@RequireEntitlement` asks the flag `bridge:billing.entitlement.<key>` |
 | `FeatureForbiddenException` with `FEATURE_NOT_PERMITTED` | `FEATURE_OFF` (402 `FEATURE_NOT_IN_PLAN` is unchanged) |
 | `JwksService`, `TokenVerificationError`, `ApiTokenClaims` | `BridgeService.verify(request)`, `BridgeError` |
 | `BridgeService.fromJwt(jwt)`, `TenantScope` | `BridgeService` for the caller; `BridgeManagementService` for workspaces, members, billing |
 | `BridgeHttpService` | `BridgeManagementService` |
-| `@nebulr-group/bridge-nestjs/flags`, `BridgeFlagsModule`, `BridgeFlagsService` | `@RequireFlag`, `@Flag`, `@Flags`, `BridgeService.flags()`. For a caller who is not signed in: public flags, on `@Public()` routes and with `BridgeService.visitorFlags()`. Flags are evaluated by Bridge, not in your process |
+| `@nebulr-group/bridge-nestjs/flags`, `BridgeFlagsModule`, `BridgeFlagsService` | `@RequireFlag`, `@Flag`, `@Flags`, `BridgeService.flags.forRequest()`. For a caller who is not signed in: public flags, on `@Public()` routes and with `BridgeService.flags.forVisitor()`. Flags are evaluated by Bridge, not in your process |
 
 ## Licence
 

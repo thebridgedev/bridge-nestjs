@@ -48,7 +48,7 @@ export class TeamController {
 }
 ```
 
-The same flag works as a route rule: `{ path: '/team/manage', privilege: 'AUTHENTICATED', featureFlag: 'manage-team' }`. Write a role rule (`user.role eq "ADMIN"`) only when you mean the role itself. See [How roles & privileges work](/auth/roles/how-it-works/).
+The same flag works as a route rule: `{ match: '/team/manage', featureFlag: 'manage-team' }`. Write a role rule (`user.role eq "ADMIN"`) only when you mean the role itself. See [How roles & privileges work](/auth/roles/how-it-works/).
 
 ## A bespoke role for one client
 

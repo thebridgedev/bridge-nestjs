@@ -17,6 +17,7 @@ import { REQUIRED_FEATURE_FLAG_KEY } from '../decorators/require-flag.decorator'
 import { STRICT_KEY } from '../decorators/strict.decorator';
 import { featureRefusal, featureRefusalBody, unmetFlag } from '../flags/feature-refusal';
 import { workspaceNamedBy } from '../flags/key-workspace';
+import { deprecated } from '../deprecated';
 import { billingLockedFrom } from '../quota/billing-locked';
 import { BRIDGE_DEFAULTS, BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleOptions, type FeatureFlagRequirement, type RouteRule } from '../options';
 import { graphqlFieldOf, graphqlIsMutation, pathOf, requestOf, routePathOf, setBridgeState, setHeader, type HttpRequestLike } from '../request-context';
@@ -84,6 +85,25 @@ function checkRule(rule: RouteRule): void {
   if (rule.graphqlField !== undefined && !GRAPHQL_FIELD.test(rule.graphqlField)) {
     throw new Error(`A route rule's graphqlField "${rule.graphqlField}" is not \`Type.field\`, such as \`Query.catalog\`.`);
   }
+  // `path` and `privilege` are the old names of `match` and `public` (naming table D1). Both may come only when they agree.
+  if (rule.match !== undefined && rule.path !== undefined && rule.match !== rule.path) {
+    throw new Error(`A route rule names \`match\` "${rule.match}" and \`path\` "${rule.path}": \`path\` is the old name of \`match\`; give only \`match\`.`);
+  }
+  if (rule.public !== undefined && rule.privilege !== undefined && rule.public !== (rule.privilege === 'ANONYMOUS')) {
+    throw new Error(`A route rule says \`public: ${String(rule.public)}\` and \`privilege: '${rule.privilege}'\`, which disagree: \`privilege\` is going; give only \`public\`.`);
+  }
+  if (rule.path !== undefined) deprecated("A route rule's `path`", '`match` (the same route)');
+  if (rule.privilege !== undefined) deprecated("A route rule's `privilege`", "`public: true` for 'ANONYMOUS', or no `public` for 'AUTHENTICATED'");
+}
+
+/** The route a rule names, by its name or its old name. */
+function routeOf(rule: RouteRule): string | undefined {
+  return rule.match ?? rule.path;
+}
+
+/** Whether a rule opens its route to everyone. */
+function isPublicRule(rule: RouteRule): boolean {
+  return rule.public === true || rule.privilege === 'ANONYMOUS';
 }
 
 function header(request: HttpRequestLike, name: string): string | undefined {
@@ -102,7 +122,7 @@ function header(request: HttpRequestLike, name: string): string | undefined {
  * `featureFlag`), evaluated by Bridge for the caller. A key is evaluated like
  * a person: it passes a gate when the flag's rule matches the key's
  * privileges. A key is refused on a route with no flag gate unless the route
- * is open (`@Public()`, an `ANONYMOUS` rule or `defaultAccess: 'public'`).
+ * is open (`@Public()`, a `public: true` rule or `defaultAccess: 'public'`).
  */
 @Injectable()
 export class BridgeAuthGuard implements CanActivate {
@@ -116,7 +136,10 @@ export class BridgeAuthGuard implements CanActivate {
   ) {
     const rules = options.guard?.rules ?? [];
     rules.forEach(checkRule);
-    this.rules = rules.map((rule) => ({ rule, pattern: rule.path === undefined ? null : pathPattern(rule.path) }));
+    this.rules = rules.map((rule) => {
+      const route = routeOf(rule);
+      return { rule, pattern: route === undefined ? null : pathPattern(route) };
+    });
   }
 
   private log(message: string, details?: Record<string, unknown>): void {
@@ -126,7 +149,7 @@ export class BridgeAuthGuard implements CanActivate {
   /**
    * The first rule for this call. A GraphQL call is matched on the resolver
    * it runs (`Type.field`) and only by `graphqlField` rules; an HTTP call on
-   * its resolved route and only by `path` rules.
+   * its resolved route and only by `match` rules.
    */
   private findRule(context: ExecutionContext, request: HttpRequestLike): RouteRule | undefined {
     if (context.getType<string>() === 'graphql') {
@@ -157,7 +180,7 @@ export class BridgeAuthGuard implements CanActivate {
     const rule = this.findRule(context, request);
     const open =
       this.metadata<boolean>(IS_PUBLIC_KEY, context) === true ||
-      rule?.privilege === 'ANONYMOUS' ||
+      (rule !== undefined && isPublicRule(rule)) ||
       (rule === undefined && (this.options.guard?.defaultAccess ?? BRIDGE_DEFAULTS.defaultAccess) === 'public');
 
     const accepted = this.metadata<AuthType>(ACCEPT_AUTH_KEY, context) ?? 'both';

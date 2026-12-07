@@ -21,10 +21,10 @@ describe('the workspace a key names for its flags', () => {
     const server = { flags: { forRequest: async (...args: unknown[]) => void calls.push(args) } } as unknown as BridgeServer;
     const service = new BridgeService(server);
     const keyed = (headers: Record<string, string>): RequestLike => ({ headers: { 'x-api-key': 'k', ...headers } });
-    await service.flags(keyed({ 'bridge-workspace': 'ws-9' }));
-    await service.flags(keyed({ 'x-tenant-id': 'ws-8' }));
-    await service.flags(keyed({ 'bridge-workspace': 'no good' }));
-    await service.flags(keyed({}));
+    await service.flags.forRequest(keyed({ 'bridge-workspace': 'ws-9' }));
+    await service.flags.forRequest(keyed({ 'x-tenant-id': 'ws-8' }));
+    await service.flags.forRequest(keyed({ 'bridge-workspace': 'no good' }));
+    await service.flags.forRequest(keyed({}));
     expect(calls.map((call) => call[2])).toEqual([{ workspace: 'ws-9' }, { workspace: 'ws-8' }, {}, {}]);
   });
 });

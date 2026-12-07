@@ -17,7 +17,7 @@ import { ModuleRef, Reflector } from '@nestjs/core';
 import type { UsageHold } from '@nebulr-group/bridge-auth-core/server';
 import { catchError, concatMap, finalize, from, Observable, switchMap, throwError } from 'rxjs';
 
-import { REQUIRED_ENTITLEMENT_KEY, REQUIRED_QUOTA_KEY, SYNC_QUOTA_KEY, type QuotaMetadata, type QuotaTenant } from './quota.metadata';
+import { REQUIRED_ENTITLEMENT_KEY, REQUIRED_QUOTA_KEY, SYNC_QUOTA_KEY, type QuotaMetadata, type QuotaWorkspace } from './quota.metadata';
 import { BridgeQuotaService, type QuotaCount } from './quota.service';
 
 /** Requests already handled: the decorators may register this interceptor more than once. */
@@ -187,10 +187,10 @@ export class BridgeQuotaInterceptor implements NestInterceptor {
   private counter(meta: QuotaMetadata, context: ExecutionContext, request: object): QuotaCount | undefined {
     if (!meta.current) return undefined;
     const current = meta.current;
-    return () => current(this.quotaTenant(request), this.controller(context));
+    return () => current(this.quotaWorkspace(request), this.controller(context));
   }
 
-  private quotaTenant(request: object): QuotaTenant {
+  private quotaWorkspace(request: object): QuotaWorkspace {
     const actor = this.quota.actorFor(request);
     return { id: actor.workspaceId ?? '', userId: actor.personId ?? '', actor, request };
   }

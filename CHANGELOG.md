@@ -2,16 +2,28 @@
 
 ## [1.0.0-alpha.8] - Unreleased
 
-Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.24, which it installs. Catches up with auth-core 1.0.0-alpha.19 to alpha.24; no change to the plugin's existing API.
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.24, which it installs. Catches up with auth-core 1.0.0-alpha.19 to alpha.24, and takes the names the naming table settled (TBP-840, owner 7 Dec 2026). Nothing breaks: every old name still works the same and logs once that it is deprecated; it goes in the next major version.
 
 ### Added
 
-- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.workspaceFlags(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds).
+- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.flags.forWorkspace(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds).
 - **The backend shows in the app's command center.** With the app key, the module tells Bridge once at start that this backend runs bridge-nestjs and which version, so the command center lists it without anyone signing in (auth-core, which comes with it, is not listed beside it). (TBP-1048) Nothing waits for it; a failure is logged with `debug` and never stops the start.
+- **The server's flag reads are named as auth-core's (naming table D2).** `BridgeService.flags` now holds `forRequest(request, hints?)`, `forVisitor(hints?)` and `forWorkspace(workspaceId, hints?)`, as `createBridgeServer(...).flags` does. Type `BridgeFlagReads`.
+- **Route rules take bridge-svelte's keys (naming table D1).** `match` names the route (as `path` did) and `public: true` opens it to everyone (as `privilege: 'ANONYMOUS'` did); a rule without `public` needs a valid credential (as `'AUTHENTICATED'`). `method` and `graphqlField` stay an API's own. A rule whose old and new keys disagree stops the start with an error.
+- **"workspace", never "tenant" (naming table D5).** `QuotaWorkspace` is the type a `current` count gets; `BridgeQuotaService.workspaceIdFor(req)` gives the caller's workspace id.
+
+### Deprecated
+
+Each still works exactly as before and logs one warning per process naming the new name; all go in the next major version.
+
+- `BridgeService.flags(request, hints?)` called as a function: use `flags.forRequest(request, hints?)`.
+- `BridgeService.visitorFlags(hints?)`: use `flags.forVisitor(hints?)`.
+- A route rule's `path`: use `match`. A route rule's `privilege` and the type `RoutePrivilege`: use `public: true` for `'ANONYMOUS'`, or no `public` for `'AUTHENTICATED'`.
+- The type `QuotaTenant`: use `QuotaWorkspace`. `BridgeQuotaService.tenantIdFor(req)`: use `workspaceIdFor(req)`.
 
 ### Changed
 
-- **On auth-core 1.0.0-alpha.24.** What comes with it for a backend: the revocation list is fetched every 5 seconds while tokens are being checked and once a minute while none are (was every 2 seconds, always), so an idle server asks Bridge 4 times a minute instead of 120, and a check still never answers from a copy more than 10 seconds old (TBP-1025); every call to Bridge for flags and usage gives up after 10 seconds, so a person's write answers 503 in time instead of hanging while Bridge does not answer (TBP-1041); auth-core is no longer listed beside bridge-nestjs in the command center (TBP-1047).
+- **On auth-core 1.0.0-alpha.24.** What comes with it for a backend: the revocation list is fetched every 5 seconds while tokens are being checked and once a minute while none are (was every 2 seconds, always), so an idle server asks Bridge 4 times a minute instead of 120, and a check still never answers from a copy more than 10 seconds old (TBP-1025); every call to Bridge for flags and usage gives up after 10 seconds, so a person's write answers 503 in time instead of hanging while Bridge does not answer (TBP-1041; a new row of the backend credentials reference, TBP-412, and a test against the real auth-core); auth-core is no longer listed beside bridge-nestjs in the command center (TBP-1047).
 - **The option docs give auth-core's defaults.** `revocationIntervalMs` is 5000 (it said 2000) and `strictLagMs` 90000 (it said 30000); the values themselves come from auth-core and did not change in this release apart from the interval above.
 
 ## [1.0.0-alpha.7] - 2026-11-30

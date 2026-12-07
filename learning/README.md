@@ -32,7 +32,7 @@ In NestJS, an endpoint is `@RequireFeatureFlag('…')` on the handler (or a rout
 - Built on `@nebulr-group/bridge-auth-core`: JWT/API-token verification delegated to the shared core
 - JWT authentication with JWKS verification
 - API token authentication (`x-api-key` header) with privilege enforcement
-- Route rules: `ANONYMOUS` / `AUTHENTICATED`, plus a `featureFlag` for who gets the route
+- Route rules: `match` and `public: true`, plus a `featureFlag` for who gets the route
 - API-token scopes via `@RequirePrivilege()` (API tokens only)
 - Feature flags, two ways: live-updating (`@RequireFlag` / `@Flag` via `BridgeFlags`) or on-demand over the Bridge API (`@RequireFeatureFlag`)
 - Tenant data: `bridge.fromJwt(jwt)` reads subscription, entitlements, and branding for the current request

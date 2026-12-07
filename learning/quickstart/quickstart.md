@@ -38,7 +38,7 @@ A plan limit is one more decorator on the handler that creates the thing — see
 
 ## Global guard with route rules
 
-For most applications, enable the global guard with route rules. This protects all routes by default and lets you define exceptions using the `privilege` field:
+For most applications, enable the global guard with route rules. This protects all routes by default and lets you open routes with `public: true`:
 
 ```typescript
 // src/app.module.ts
@@ -54,12 +54,12 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
         defaultAccess: 'protected',
         rules: [
           // Public routes (no auth required)
-          { path: '/health', privilege: 'ANONYMOUS' },
-          { path: '/webhooks/*', privilege: 'ANONYMOUS' },
+          { match: '/health', public: true },
+          { match: '/webhooks/*', public: true },
 
           // Who gets a route is a flag; its rule says why
           // (e.g. `manage-users` ruled `privileges contains "users:write"`)
-          { path: '/users/*', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
+          { match: '/users/*', featureFlag: 'manage-users' },
         ],
       },
     }),
