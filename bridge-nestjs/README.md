@@ -197,7 +197,7 @@ export class NightlyExports {
 }
 ```
 
-The results are the app key's: rules on the workspace's plan and on the key's privileges apply, and rules on a person (a role, a user, an email, a percentage by user) never match. Bridge decides which workspaces the key reaches; a workspace of another app is refused, and the refusal is thrown. While Bridge cannot answer, every flag gives its fallback and `quota` throws. Each answer is kept per workspace for 30 seconds (`workspaceReadsTtlMs` in `BridgeModule.forRoot`; 0 asks every time), so a change in the dashboard shows after that at the latest. Needs `appKey` and the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.18.
+The results are the app key's: rules on the workspace's plan and on the key's privileges apply, and rules on a person (a role, a user, an email, a percentage by user) never match. Bridge decides which workspaces the key reaches; a workspace of another app is refused, and the refusal is thrown. While Bridge cannot answer, every flag gives its fallback and `quota` throws. Each answer is kept per workspace for 30 seconds (`workspaceReadsTtlMs` in `BridgeModule.forRoot`; 0 asks every time), so a change in the dashboard shows after that at the latest. Needs `appKey`.
 
 ## Management client
 

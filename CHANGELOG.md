@@ -1,10 +1,18 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-alpha.8] - Unreleased
+
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.24, which it installs. Catches up with auth-core 1.0.0-alpha.19 to alpha.24; no change to the plugin's existing API.
 
 ### Added
 
-- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.workspaceFlags(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds). Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.18.
+- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.workspaceFlags(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds).
+- **The backend shows in the app's command center.** With the app key, the module tells Bridge once at start that this backend runs bridge-nestjs and which version, so the command center lists it without anyone signing in (auth-core, which comes with it, is not listed beside it). (TBP-1048) Nothing waits for it; a failure is logged with `debug` and never stops the start.
+
+### Changed
+
+- **On auth-core 1.0.0-alpha.24.** What comes with it for a backend: the revocation list is fetched every 5 seconds while tokens are being checked and once a minute while none are (was every 2 seconds, always), so an idle server asks Bridge 4 times a minute instead of 120, and a check still never answers from a copy more than 10 seconds old (TBP-1025); every call to Bridge for flags and usage gives up after 10 seconds, so a person's write answers 503 in time instead of hanging while Bridge does not answer (TBP-1041); auth-core is no longer listed beside bridge-nestjs in the command center (TBP-1047).
+- **The option docs give auth-core's defaults.** `revocationIntervalMs` is 5000 (it said 2000) and `strictLagMs` 90000 (it said 30000); the values themselves come from auth-core and did not change in this release apart from the interval above.
 
 ## [1.0.0-alpha.7] - 2026-11-30
 

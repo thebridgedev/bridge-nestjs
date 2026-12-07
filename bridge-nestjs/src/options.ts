@@ -72,9 +72,9 @@ export interface BridgeModuleOptions {
   debug?: boolean;
   /** How far behind the revocation list may fall before checks answer 503. @default 300000 */
   maxLagMs?: number;
-  /** The tighter limit for writes. @default 30000 */
+  /** The tighter limit for writes. @default 90000 */
   strictLagMs?: number;
-  /** How often new revocations are fetched. @default 2000 */
+  /** How often new revocations are fetched while tokens are being checked; once a minute while none are. @default 5000 */
   revocationIntervalMs?: number;
   /** How often counted usage is sent. @default 5000 */
   usageFlushMs?: number;
