@@ -43,7 +43,9 @@ bridge plan feature add pro analytics
 bridge plan list
 ```
 
-**A workspace with no plan has no limits.** Bridge puts no workspace on a plan by itself: a new workspace picks one on the frontend's plan page (the paywall sends a workspace with no plan there; bridge-svelte's billing routes) or signs up through a plan's sign-up link. Until it holds a plan, every `@RequireQuota` lets it through. If the developer wants every new workspace to start on the free plan, say so plainly: that is the frontend's paywall (choosing the free plan takes effect at once, no checkout); an API with no frontend moves each workspace itself, with `set_tenant_plan` (MCP) or the plan picker on the workspace in the dashboard. Never promise a limit to a workspace that holds no plan.
+**A workspace with no plan has no limits.** Bridge puts no workspace on a plan by itself: a new workspace picks one on the frontend's plan page (the paywall sends a workspace with no plan there; bridge-svelte's billing routes) or signs up through a plan's sign-up link. Until it holds a plan, every `@RequireQuota` lets it through. If the developer wants every new workspace to start on the free plan, say so plainly: that is the frontend's paywall (choosing the free plan takes effect at once, no checkout); an API with no frontend moves each workspace itself, with `set_tenant_plan` (MCP), `bridge tenant set-plan --id <workspace> --plan <key>` (CLI) or the plan picker on the workspace in the dashboard. Never promise a limit to a workspace that holds no plan.
+
+**The server enforces the paywall too.** The paywall in the browser stops nobody who calls the API directly. Gate every handler a workspace needs a plan for (at least each one with `@RequireQuota`) on the flag `bridge-app-active`: a workspace with no plan is then refused `402 FEATURE_NOT_IN_PLAN` instead of getting no limit. A handler keeps one `@RequireFlag`, and it replaces one on the controller, so a handler with its own flag names both: `@RequireFlag({ all: ['bridge-app-active', 'tickets'] })`. The order next to `@RequireQuota` does not matter: the flag is checked first, before any unit is held.
 
 A usage price (`--usage-price "api.calls 0.002 USD/month included 10000"`) makes a metric metered: past what is included it bills per unit and never refuses.
 
@@ -57,8 +59,8 @@ import { CurrentActor, RequireFlag, RequireQuota, SyncQuota } from '@nebulr-grou
 export class TicketsController {
   constructor(private readonly tickets: TicketsService) {}
 
-  // A gauge: tickets exist, so the app counts them.
-  @RequireFlag('tickets')
+  // A gauge: tickets exist, so the app counts them. `bridge-app-active` refuses a workspace with no plan.
+  @RequireFlag({ all: ['bridge-app-active', 'tickets'] })
   @RequireQuota('tickets', { current: (t, self: TicketsController) => self.tickets.countFor(t.id) })
   @Post()
   create(@CurrentActor('workspaceId') workspaceId: string) {
@@ -73,6 +75,7 @@ export class TicketsController {
   }
 
   // A counter: an export happens, so Bridge counts it.
+  @RequireFlag('bridge-app-active')
   @RequireQuota('exports')
   @Post(':id/export')
   export(@Param('id') id: string) {
@@ -154,6 +157,7 @@ Only when the developer explicitly asks for no flag: `@RequireEntitlement('analy
 ## Checklist
 
 - [ ] Every handler that creates a limited thing has `@RequireQuota` (with `current` for a gauge); every delete has `@SyncQuota`.
+- [ ] Every handler a workspace needs a plan for (each one with `@RequireQuota`) is gated on `bridge-app-active`, alone or in `{ all: [...] }` with its own flag.
 - [ ] Every plan feature is a flag on the plan feature, with `@RequireFlag`.
 - [ ] No handler reads the plan to decide what someone may do.
 - [ ] No checkout, plan picker or Stripe code on the backend.
@@ -169,7 +173,7 @@ Run the terminal checks. If you have a browser tool, run the browser checks too.
 2. `bridge plan list`: the plans, prices, trials, features and limits are what the developer asked for.
 3. `bridge stripe status`: payments are connected (in test mode while developing).
 4. `bridge flag get <key>` for each plan-feature flag: the rule names `bridge:billing.entitlement.<feature>`.
-5. Put a test workspace on the plan first (`set_tenant_plan`, or the dashboard), wait a few seconds and sign in again: a plan change ends the workspace's sessions, and a token from before it is refused `401` (`revoked`). Then call the limited handler at the limit with that person's token (`curl -i -X POST -H "Authorization: Bearer <token>" http://localhost:3000/tickets`, once more than the plan allows): every call under the limit answers `2xx`, the next answers `402` with `"code": "QUOTA_EXCEEDED"`, `metric`, `used`, `limit` and `fix`. The same call with no token answers `401`.
+5. Put a test workspace on the plan first (`bridge tenant set-plan --id <workspace> --plan <key>`, `set_tenant_plan` over MCP, or the dashboard), wait a few seconds and sign in again: a plan change ends the workspace's sessions, and a token from before it is refused `401` (`revoked`). The token is a person's: sign the test person in to the app in a browser and copy the `Authorization: Bearer …` header of a request the frontend sends to this API (the browser's network tab, or your browser tool). With no browser at all, skip this check and say so: browser check 3 covers it. Then call the limited handler at the limit with that person's token (`curl -i -X POST -H "Authorization: Bearer <token>" http://localhost:3000/tickets`, once more than the plan allows): every call under the limit answers `2xx`, the next answers `402` with `"code": "QUOTA_EXCEEDED"`, `metric`, `used`, `limit` and `fix`. The same call with no token answers `401`; with the token of a person whose workspace has no plan, `402` with `"code": "FEATURE_NOT_IN_PLAN"`.
 6. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
 
 ### Browser checks
