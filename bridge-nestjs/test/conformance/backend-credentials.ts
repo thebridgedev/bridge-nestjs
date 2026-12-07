@@ -19,6 +19,8 @@ export type Credential =
   | 'revoked'
   /** Bridge cannot be checked (the revocation list is too far behind, or Bridge does not answer). */
   | 'bridge-down'
+  /** A person's write while Bridge does not answer the workspace check within the SDK's 10 second limit (TBP-1041). */
+  | 'bridge-silent'
   /** A person's token and a key that does not check out, both on the same request. */
   | 'person-and-bad-key';
 
@@ -58,6 +60,7 @@ export const BACKEND_CREDENTIALS: readonly Row[] = [
   { line: 'a credential that does not check out: 401 invalid_token', credential: 'other-app-key', route: 'gated', status: 401, code: 'invalid_token' },
   { line: 'a revoked key or ended session: 401 revoked', credential: 'revoked', route: 'gated', status: 401, code: 'revoked' },
   { line: 'while Bridge cannot be checked: 503, never yes', credential: 'bridge-down', route: 'gated', status: 503 },
+  { line: 'Bridge does not answer for 10 seconds: a person\'s write answers 503 in time, never hangs', credential: 'bridge-silent', route: 'gated', method: 'POST', status: 503 },
   // Gates
   { line: 'a key on a route with no flag gate: 403 KEY_ROUTE_NOT_OPEN', credential: 'app-key', route: 'ungated', status: 403, code: 'KEY_ROUTE_NOT_OPEN' },
   { line: 'a key on a route the developer opened: through', credential: 'app-key', route: 'open', status: 200 },

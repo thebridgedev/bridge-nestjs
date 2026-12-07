@@ -75,6 +75,8 @@ function bridgeFor(row: Row): BridgeServer {
         if (write && row.workspace === 'suspended') return { ok: false, error: notActive };
         return { ok: true, actor: person };
       }
+      // What auth-core answers once its 10 second limit on a call to Bridge runs out (test/bridge-silent.spec.ts shows it for real).
+      if (bearer === 'Bearer silent-token') return { ok: false, error: new BridgeError('unavailable', 'No answer.', { status: 503, code: 'workspace-state-unavailable', problem: problem(503, 'unavailable') }) };
       if (bearer === 'Bearer revoked-token' || key === 'revoked-key') return { ok: false, error: new BridgeError('signed-out', 'Revoked.', { status: 401, code: 'revoked' }) };
       if (bearer === 'Bearer any-token' || key === 'any-key') return { ok: false, error: new BridgeError('unavailable', 'Behind.', { status: 503, code: 'unavailable' }) };
       if (key === 'app-key') return { ok: true, actor: appKey };
@@ -93,6 +95,7 @@ const HEADERS: Record<Row['credential'], Record<string, string>> = {
   'other-app-key': { 'x-api-key': 'another-apps-key' },
   revoked: { 'x-api-key': 'revoked-key' },
   'bridge-down': { 'x-api-key': 'any-key' },
+  'bridge-silent': { authorization: 'Bearer silent-token' },
   'person-and-bad-key': { authorization: 'Bearer person-token', 'x-api-key': 'another-apps-key' },
 };
 
