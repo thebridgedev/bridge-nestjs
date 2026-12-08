@@ -14,7 +14,7 @@ permissions:
   id-token: write
 
 jobs:
-  # Before a publish (a version tag): the packed package installed and booted on NestJS 10, 11 and 12 (TBP-825).
+  # Before a publish (a version tag): the unit suite run, and the packed package installed and booted, on NestJS 10, 11 and 12 (TBP-825, TBP-1188).
   # Pushes to branches skip it; pull requests run it on their own.
   versions:
     if: startsWith(github.ref, 'refs/tags/v')

@@ -1,5 +1,5 @@
-# Test that the packed package installs cleanly with NestJS 10, 11 and 12, and
-# that a real app boots with the guard on each (TBP-760). The supported versions: the oldest and newest are proven
+# Test that the unit suite passes (TBP-1188) and the packed package installs cleanly
+# with NestJS 10, 11 and 12, and that a real app boots with the guard on each (TBP-760). The supported versions: the oldest and newest are proven
 # here before every publish (TBP-825).
 name: Test install
 
@@ -12,6 +12,39 @@ on:
   workflow_call:
 
 jobs:
+  # The unit suite on each supported NestJS (TBP-1188): the dev install, then
+  # @nestjs/* swapped for the matrix version (not saved), then npm test.
+  # NestJS 12 is ES-module-only; jest.config.js handles it.
+  unit-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nest-version: ['10', '11', '12']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install with NestJS ${{ matrix.nest-version }}
+        working-directory: bridge-nestjs
+        run: |
+          npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+          npm install --no-package-lock --ignore-scripts --no-audit --no-fund --no-save \
+            @nestjs/common@^${{ matrix.nest-version }}.0.0 \
+            @nestjs/core@^${{ matrix.nest-version }}.0.0 \
+            @nestjs/platform-express@^${{ matrix.nest-version }}.0.0 \
+            @nestjs/testing@^${{ matrix.nest-version }}.0.0
+          node -e "const v=require('@nestjs/core/package.json').version; if (v.split('.')[0] !== '${{ matrix.nest-version }}') throw new Error('expected NestJS ${{ matrix.nest-version }}, got ' + v); console.log('NestJS ' + v)"
+
+      - name: Unit tests on NestJS ${{ matrix.nest-version }}
+        working-directory: bridge-nestjs
+        run: npm test
+
   install-test:
     runs-on: ubuntu-latest
     strategy:
