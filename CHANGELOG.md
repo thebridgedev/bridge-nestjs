@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`BridgeService.require(request, options)`, the one server sign-in check (naming table D3).** The guard's own decision, as a call: `accept` (`jwt`, `api_token`, `any`), `featureFlag` and `public`, the keys of a route rule, plus `strict`. Returns the caller (null only with `public: true` and no credential that checks out) or throws the refusal the guard answers. The guard now makes its decision through the same code; nothing it answers changed. Type `RequireOptions`.
+- **`@AcceptAuth('any')`**, the naming table's word for either credential; `'both'` still works the same.
+- **The backend credentials reference is complete (TBP-412):** 31 rows in `test/conformance/backend-credentials.ts`, met by the guard and by `require`, for every backend port to run.
+
 ## [1.0.0-alpha.9] - 2026-12-08
 
 Still on `@nebulr-group/bridge-auth-core` 1.0.0-alpha.25.

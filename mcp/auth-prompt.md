@@ -63,7 +63,7 @@ export class NotesController {
 | `workspaceId` | The workspace the call acts in, or null when the credential names none |
 | `sessionId`, `appId`, `standing` | The sign-in session, the app, the workspace's standing (`active`, …) |
 
-`@CurrentActor('workspaceId')` gives one field. Outside a decorator, `BridgeService.actorOf(request)` gives the Actor the guard verified, and `BridgeService.verify(request)` checks a request yourself (it throws a `BridgeError`: 401, or 503 while Bridge cannot be checked).
+`@CurrentActor('workspaceId')` gives one field. Outside a decorator, `BridgeService.actorOf(request)` gives the Actor the guard verified, and `BridgeService.require(request, { accept?, featureFlag?, public? })` checks a request yourself exactly as the guard does: it returns the caller or throws the guard's refusal (401, 403 `KEY_ROUTE_NOT_OPEN`, the feature refusal, 402/403 for the workspace, 503). `BridgeService.verify(request)` is the low-level credential check with no route rules (it throws a `BridgeError`: 401, or 503 while Bridge cannot be checked).
 
 ## Gate who gets a route with a flag
 

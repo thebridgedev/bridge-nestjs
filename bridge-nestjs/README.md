@@ -62,7 +62,22 @@ The guard checks `Authorization: Bearer <token>` (a person's access token) or `x
 
 While Bridge cannot be checked the guard answers `503` with `Retry-After`, never yes. A refused credential gets `401` with `WWW-Authenticate`.
 
-`@AcceptAuth('jwt')` takes only a person's token; `@AcceptAuth('api_token')` only a key.
+`@AcceptAuth('jwt')` takes only a person's token; `@AcceptAuth('api_token')` only a key; `@AcceptAuth('any')`, the default, either (`'both'` is the older word for it). When both headers come, only the accepted one is read; on a route for either, the token decides.
+
+**Checking inside a handler: `require`.** `BridgeService.require(request, options)` is the same check as the guard, for code the guard does not cover or a second gate inside a handler. It takes a route rule's keys: `accept`, `featureFlag`, `public` (and `strict`). It returns the caller, or throws the refusal the guard would have answered (401, 403 `KEY_ROUTE_NOT_OPEN`, the feature refusal, 402/403 for a locked or inactive workspace, 503), which Nest answers as it is.
+
+```ts
+constructor(private readonly bridge: BridgeService) {}
+
+@Public()
+@Post('export')
+async export(@Req() request: Request) {
+  const caller = await this.bridge.require(request, { featureFlag: 'reports' });
+  …
+}
+```
+
+`require` is the one server sign-in check in every Bridge package (naming table D3); `BridgeService.verify(request)` stays the low-level credential check with no route rules. What the guard and `require` accept and refuse is the backend credentials reference every backend package meets, as rows: [`test/conformance/backend-credentials.ts`](test/conformance/backend-credentials.ts) (TBP-412).
 
 **A key is refused on a route no flag gates.** A request with `x-api-key` reaches a route only when `@RequireFlag` (or a rule's `featureFlag`) gates it and the flag is on for the key, so put the key's privilege in the flag's rule; or when you open the route on purpose with `@Public()`, a `public: true` rule or `guard.defaultAccess: 'public'`. Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
 

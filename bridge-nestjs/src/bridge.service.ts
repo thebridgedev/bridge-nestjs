@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import type {
   Actor,
   BridgeServer,
@@ -8,12 +8,30 @@ import type {
   RequestLike,
   VerifyOptions,
 } from '@nebulr-group/bridge-auth-core/server';
+import type { AuthType } from './decorators/accept-auth.decorator';
 import { deprecated } from './deprecated';
 import { workspaceInHeaders } from './flags/key-workspace';
-import { BRIDGE_SERVER } from './options';
-import { bridgeStateOf } from './request-context';
+import { requireCaller } from './guards/require-caller';
+import { BRIDGE_DEFAULTS, BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleOptions, type FeatureFlagRequirement } from './options';
+import { bridgeStateOf, setBridgeState, type HttpRequestLike } from './request-context';
 
 type Hints = Readonly<Record<string, Hint>>;
+
+const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** What `BridgeService.require` asks of the caller: the same keys as a route rule (naming table D1, D3). */
+export interface RequireOptions {
+  /** Which credential counts: `jwt` (a person's or job's token), `api_token` (a key) or `any` (the default; the token decides when both come). */
+  readonly accept?: AuthType;
+  /** The flag (or `{ all }` / `{ any }` of flags) that must be on for the caller, as `@RequireFlag`. It is what lets a key in. */
+  readonly featureFlag?: FeatureFlagRequirement;
+  /** Open to callers with no credential and to keys with no flag gate, as `@Public()`: answers null instead of 401. A credential that comes is still checked. */
+  readonly public?: boolean;
+  /** Check against the tighter revocation-list limit. @default true for POST, PUT, PATCH and DELETE (`guard.strictWrites`) */
+  readonly strict?: boolean;
+  /** The request's method, when the request object carries none. */
+  readonly method?: string;
+}
 
 /**
  * `BridgeService.flags`: the server's flag reads, named as auth-core's
@@ -76,6 +94,44 @@ export class BridgeService implements OnModuleDestroy {
     return this.server.check(request, options);
   }
 
+  /**
+   * The one server sign-in check (naming table D3): the caller, or the refusal, decided exactly as `BridgeAuthGuard`
+   * decides a route (the backend credentials reference, TBP-412). For code the guard does not cover, or a check
+   * inside a handler. Throws the refusal as an HttpException, which Nest answers as it is: 401 without a credential
+   * or with one that does not check out, 403 `KEY_ROUTE_NOT_OPEN` for a key with no `featureFlag` and no `public`,
+   * 403/402 with the feature-refusal body when the flag is off, 402/403 for a write in a workspace that is locked
+   * or not active, and 503 while Bridge cannot be checked (never a yes).
+   *
+   * ```ts
+   * const caller = await this.bridge.require(request, { featureFlag: 'reports' });
+   * ```
+   *
+   * Resolves with null only for `public: true` and no credential that checks out.
+   */
+  async require(request: RequestLike, options: RequireOptions & { readonly public: true }): Promise<Actor | null>;
+  async require(request: RequestLike, options?: RequireOptions): Promise<Actor>;
+  async require(request: RequestLike, options: RequireOptions = {}): Promise<Actor | null> {
+    const http = request as HttpRequestLike & { res?: { setHeader?: (name: string, value: string) => void } };
+    const method = (options.method ?? http.method ?? 'GET').toUpperCase();
+    const strict = options.strict ?? ((this.options.guard?.strictWrites ?? BRIDGE_DEFAULTS.strictWrites) && WRITES.has(method));
+    const { actor, flags } = await requireCaller(
+      this.server,
+      this.options,
+      { ...http, headers: (http.headers ?? {}) as HttpRequestLike['headers'] },
+      { accepted: options.accept ?? 'any', open: options.public === true, strict, method, ...(options.featureFlag === undefined ? {} : { featureFlag: options.featureFlag }) },
+      {
+        // Express keeps the response on the request; elsewhere the refusal goes without its header.
+        setHeader: (name, value) => http.res?.setHeader?.(name, value),
+        log: (message, details) => {
+          if (this.options.debug) this.logger.debug(details === undefined ? message : `${message} ${JSON.stringify(details)}`);
+        },
+      },
+    );
+    // Where the guard did not run, `@CurrentActor()` and the flag reads see what was decided here.
+    if (bridgeStateOf(request) === undefined) setBridgeState(request, { actor, flags });
+    return actor;
+  }
+
   /** The Actor the guard verified for this request, or null. */
   actorOf(request: object): Actor | null {
     return bridgeStateOf(request)?.actor ?? null;
@@ -90,7 +146,12 @@ export class BridgeService implements OnModuleDestroy {
    */
   readonly flags: BridgeFlagReads;
 
-  constructor(@Inject(BRIDGE_SERVER) private readonly server: BridgeServer) {
+  private readonly logger = new Logger('Bridge');
+
+  constructor(
+    @Inject(BRIDGE_SERVER) private readonly server: BridgeServer,
+    @Optional() @Inject(BRIDGE_OPTIONS) private readonly options: Partial<BridgeModuleOptions> = {},
+  ) {
     const reads = {
       forRequest: (request: RequestLike, hints: Readonly<Record<string, Hint>> = {}) => this.forRequest(request, hints),
       forVisitor: (hints: Readonly<Record<string, Hint>> = {}) => this.server.flags.forVisitor(hints),
