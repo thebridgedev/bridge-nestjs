@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.10] - 2026-12-08
+
 ### Added
 
 - **`BridgeService.require(request, options)`, the one server sign-in check (naming table D3).** The guard's own decision, as a call: `accept` (`jwt`, `api_token`, `any`), `featureFlag` and `public`, the keys of a route rule, plus `strict`. Returns the caller (null only with `public: true` and no credential that checks out) or throws the refusal the guard answers. The guard now makes its decision through the same code; nothing it answers changed. Type `RequireOptions`.
