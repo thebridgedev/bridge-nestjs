@@ -5,7 +5,7 @@ import request from 'supertest';
 import { BridgeError, FlagSet, type Actor, type BridgeServer, type RequestLike } from '@nebulr-group/bridge-auth-core/server';
 import { AcceptAuth, BridgeAuthGuard, CurrentActor, Public, RequireFlag } from '../src';
 import { BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleOptions } from '../src/options';
-import { BACKEND_CREDENTIALS, type Row } from './conformance/backend-credentials';
+import { BACKEND_CREDENTIALS, CREDENTIAL_HEADERS, type Row } from './conformance/backend-credentials';
 
 /**
  * TBP-412: bridge-nestjs 1.0 meets every line of the backend credentials reference. The rows are data
@@ -16,6 +16,7 @@ import { BACKEND_CREDENTIALS, type Row } from './conformance/backend-credentials
 const person: Actor = { kind: 'person', id: 'usr-1', personId: 'usr-1', workspaceId: 'ws-1', sessionId: 's-1', appId: 'app-1', standing: 'active' };
 const appKey = { kind: 'app_key', id: 'app-key-1', workspaceId: null, appId: 'app-1', standing: 'active' } as unknown as Actor;
 const workspaceKey = { kind: 'service_account_key', id: 'ws-key-1', workspaceId: 'ws-1', appId: 'app-1', standing: 'active' } as unknown as Actor;
+const job = { kind: 'job', id: 'job-1', personId: null, workspaceId: 'ws-1', sessionId: null, appId: 'app-1', standing: 'active' } as unknown as Actor;
 
 const problem = (status: number, type: string, extra: Record<string, unknown> = {}) => ({ type: `urn:bridge:problem:${type}`, title: type, status, detail: type, ...extra });
 const locked = new BridgeError('plan-required', 'Locked for payment.', { status: 402, code: 'billing-locked', problem: problem(402, 'billing-locked', { reason: 'billing_locked', billing: { access: 'payment_due' } }) });
@@ -42,8 +43,8 @@ class Routes {
 
   @Public()
   @Get('open')
-  open() {
-    return { ok: true };
+  open(@CurrentActor() actor: Actor | null) {
+    return { caller: actor?.kind ?? null };
   }
 
   @AcceptAuth('jwt')
@@ -63,7 +64,9 @@ class Routes {
 
 /** Bridge, standing in: answers each credential as the row says. */
 function bridgeFor(row: Row): BridgeServer {
-  const flagSet = () => new FlagSet(new Map([['reports', { key: 'reports', value: row.flagOn ?? true, reason: 'TARGETING_MATCH' }]]));
+  // Off by the plan: Bridge names the plan feature the flag's rule needs.
+  const off = row.offBy === 'plan' ? { metadata: { entitlement: 'reports' } } : {};
+  const flagSet = (on = row.flagOn ?? true) => new FlagSet(new Map([['reports', { key: 'reports', value: on, reason: 'TARGETING_MATCH', ...(on ? {} : off) }]]));
   return {
     check: async (checked: RequestLike & { method?: string }) => {
       const headers = checked.headers as Record<string, string | undefined>;
@@ -75,29 +78,26 @@ function bridgeFor(row: Row): BridgeServer {
         if (write && row.workspace === 'suspended') return { ok: false, error: notActive };
         return { ok: true, actor: person };
       }
+      if (bearer === 'Bearer job-token') return { ok: true, actor: job };
+      if (bearer === 'Bearer expired-token') return { ok: false, error: new BridgeError('signed-out', 'Expired.', { status: 401, code: 'expired' }) };
       // What auth-core answers once its 10 second limit on a call to Bridge runs out (test/bridge-silent.spec.ts shows it for real).
       if (bearer === 'Bearer silent-token') return { ok: false, error: new BridgeError('unavailable', 'No answer.', { status: 503, code: 'workspace-state-unavailable', problem: problem(503, 'unavailable') }) };
       if (bearer === 'Bearer revoked-token' || key === 'revoked-key') return { ok: false, error: new BridgeError('signed-out', 'Revoked.', { status: 401, code: 'revoked' }) };
       if (bearer === 'Bearer any-token' || key === 'any-key') return { ok: false, error: new BridgeError('unavailable', 'Behind.', { status: 503, code: 'unavailable' }) };
       if (key === 'app-key') return { ok: true, actor: appKey };
       if (key === 'workspace-key') return { ok: true, actor: workspaceKey };
-      return { ok: false, error: new BridgeError('signed-out', 'No.', { status: 401, code: 'invalid_token' }) };
+      // auth-core's verifier: a key the issuer does not know as this app's is not active.
+      return { ok: false, error: new BridgeError('signed-out', 'No.', { status: 401, code: 'inactive' }) };
     },
-    flags: { forRequest: async () => flagSet(), forVisitor: async () => new FlagSet() },
+    flags: {
+      // A workspace key's results are for the workspace it names: the flag is on for it only when asked for ws-1.
+      forRequest: async (asked: RequestLike, _hints: unknown, options: { workspace?: string } = {}) =>
+        (asked.headers as Record<string, string | undefined>)['x-api-key'] === 'workspace-key' && options.workspace !== 'ws-1' ? flagSet(false) : flagSet(),
+      forVisitor: async () => new FlagSet(),
+    },
   } as unknown as BridgeServer;
 }
 
-const HEADERS: Record<Row['credential'], Record<string, string>> = {
-  none: {},
-  person: { authorization: 'Bearer person-token' },
-  'app-key': { 'x-api-key': 'app-key' },
-  'workspace-key': { 'x-api-key': 'workspace-key', 'bridge-workspace': 'ws-1' },
-  'other-app-key': { 'x-api-key': 'another-apps-key' },
-  revoked: { 'x-api-key': 'revoked-key' },
-  'bridge-down': { 'x-api-key': 'any-key' },
-  'bridge-silent': { authorization: 'Bearer silent-token' },
-  'person-and-bad-key': { authorization: 'Bearer person-token', 'x-api-key': 'another-apps-key' },
-};
 
 describe('backend credentials reference (TBP-412): bridge-nestjs 1.0', () => {
   let app: INestApplication | undefined;
@@ -119,10 +119,13 @@ describe('backend credentials reference (TBP-412): bridge-nestjs 1.0', () => {
     app = moduleRef.createNestApplication({ logger: false });
     await app.init();
     let call = (row.method ?? 'GET') === 'POST' ? request(app.getHttpServer()).post(`/${row.route}`) : request(app.getHttpServer()).get(`/${row.route}`);
-    for (const [name, value] of Object.entries(HEADERS[row.credential])) call = call.set(name, value);
+    for (const [name, value] of Object.entries(CREDENTIAL_HEADERS[row.credential])) call = call.set(name, value);
     const answer = await call;
     expect({ status: answer.status, code: answer.body?.code }).toEqual({ status: row.status, code: row.code ?? answer.body?.code });
     if (row.message !== undefined) expect(String(answer.body?.message)).toContain(row.message);
     if (row.caller !== undefined) expect(answer.body?.caller).toBe(row.caller);
+    if (row.type !== undefined) expect(answer.body?.type).toBe(row.type);
+    if (row.flag !== undefined) expect(answer.body?.flag).toBe(row.flag);
+    for (const [name, part] of Object.entries(row.headers ?? {})) expect(String(answer.headers[name])).toContain(part);
   });
 });
