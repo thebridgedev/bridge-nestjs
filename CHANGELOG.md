@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.9] - 2026-12-08
+
+Still on `@nebulr-group/bridge-auth-core` 1.0.0-alpha.25.
+
+### Fixed
+
+- **No test files in the package.** alpha.8 shipped `dist/docs-currency.spec.js`; spec files now stay out of `dist`.
+- **Tested on NestJS 10, 11 and 12 (TBP-1188).** The unit suite runs on each supported major, in CI's version matrix too. Nothing in the package changed for it.
+
 ### Changed
 
 - **A limit that could not be checked says why (TBP-1207).** `@RequireQuota` and `BridgeQuotaService` still refuse with `503 QUOTA_UNAVAILABLE` whatever the cause, and nothing goes through uncounted. The body now has a `reason` (`missing_privilege`, `key_refused`, `refused`, `unreachable` or `misconfigured`) and a message that says what to fix, such as "Bridge refused to count 'qr.codes': the app key lacks billing.usage:write. Create a key with that privilege (bridge key create --name <name> --privilege billing.usage:write, or on the dashboard's Keys page) and use it as the app key." The log line says the same, with what Bridge said. Nothing that was in the body is gone; Bridge's own words and other errors stay in the log only.
