@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **A limit that could not be checked says why (TBP-1207).** `@RequireQuota` and `BridgeQuotaService` still refuse with `503 QUOTA_UNAVAILABLE` whatever the cause, and nothing goes through uncounted. The body now has a `reason` (`missing_privilege`, `key_refused`, `refused`, `unreachable` or `misconfigured`) and a message that says what to fix, such as "Bridge refused to count 'qr.codes': the app key lacks billing.usage:write. Create a key with that privilege (bridge key create --name <name> --privilege billing.usage:write, or on the dashboard's Keys page) and use it as the app key." The log line says the same, with what Bridge said. Nothing that was in the body is gone; Bridge's own words and other errors stay in the log only.
+
 ## [1.0.0-alpha.8] - 2026-12-07
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.25, which it installs. Catches up with auth-core 1.0.0-alpha.19 to alpha.25, and takes the names the naming table settled (TBP-840, owner 7 Dec 2026). Nothing breaks: every old name still works the same and logs once that it is deprecated; it goes in the next major version.

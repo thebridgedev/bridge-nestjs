@@ -166,7 +166,7 @@ remove() { … }
 export() { … }
 ```
 
-`@RequireQuota` holds one unit of the plan's limit before the handler runs, counts it when the handler answers 2xx and gives it back when it fails, so two requests never get the last unit. At the limit the answer is `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`, `fix`); a workspace locked for payment gets `402 BILLING_GATE_ENGAGED`; if Bridge cannot answer, `503 QUOTA_UNAVAILABLE`. With `current` (a gauge: tickets, projects) the gauge is set to your count after a 2xx; without it (a counter: exports, calls) the held unit is the count, and every request holds its own. `@SyncQuota` sets a gauge after a delete. A `metered` limit never refuses; the overage is billed. Needs `appKey`.
+`@RequireQuota` holds one unit of the plan's limit before the handler runs, counts it when the handler answers 2xx and gives it back when it fails, so two requests never get the last unit. At the limit the answer is `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`, `fix`); a workspace locked for payment gets `402 BILLING_GATE_ENGAGED`; if the limit cannot be checked, `503 QUOTA_UNAVAILABLE`, whose `reason` and message say why and how to fix it (`missing_privilege`: the app key lacks `billing.usage:write`; `key_refused`: the key is expired, revoked or unknown; `unreachable`: Bridge did not answer; `refused`, `misconfigured`). With `current` (a gauge: tickets, projects) the gauge is set to your count after a 2xx; without it (a counter: exports, calls) the held unit is the count, and every request holds its own. `@SyncQuota` sets a gauge after a delete. A `metered` limit never refuses; the overage is billed. Needs `appKey`.
 
 `BridgeQuotaService` does the same as plain calls: `hold`, `check`, `assertQuota`, `record`, `sync`.
 

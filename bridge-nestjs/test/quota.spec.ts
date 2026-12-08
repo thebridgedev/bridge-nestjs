@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, HttpCode, INestApplication, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, INestApplication, Logger, Post, Res } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -192,6 +192,85 @@ describe('plan limit decorators', () => {
       expect(order).toEqual([]);
     });
 
+    // TBP-1207: still 503 QUOTA_UNAVAILABLE and still fail closed, but the cause and its fix are named.
+    it('names the missing privilege when Bridge refuses the app key for lacking billing.usage:write (still fails closed)', async () => {
+      hold.mockRejectedValueOnce(
+        new BridgeError('forbidden', 'This needs the privilege billing.usage:write.', {
+          status: 403,
+          code: 'privilege-missing',
+          problem: { type: 'urn:bridge:problem:privilege-missing', title: 'Forbidden', status: 403, detail: 'This needs the privilege billing.usage:write.', privilege: 'billing.usage:write' },
+        }),
+      );
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ code: 'QUOTA_UNAVAILABLE', reason: 'missing_privilege', metric: 'exports' });
+      expect(answer.body.message).toBe(
+        "Bridge refused to count 'exports': the app key lacks billing.usage:write. Create a key with that privilege (bridge key create --name <name> --privilege billing.usage:write, or on the dashboard's Keys page) and use it as the app key.",
+      );
+      expect(order).toEqual([]);
+    });
+
+    it('says the app key itself was refused (expired, revoked or unknown) on a 401', async () => {
+      hold.mockRejectedValueOnce(
+        new BridgeError('signed-out', 'The key is not active.', { status: 401, code: 'credential-refused', problem: { type: 'urn:bridge:problem:credential-refused', status: 401, reason: 'inactive' } }),
+      );
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ code: 'QUOTA_UNAVAILABLE', reason: 'key_refused' });
+      expect(answer.body.message).toContain('the key is expired, revoked or unknown');
+      expect(answer.body.message).toContain('bridge key create');
+      expect(order).toEqual([]);
+    });
+
+    it('says the app key belongs to another app', async () => {
+      hold.mockRejectedValueOnce(new BridgeError('signed-out', 'The key belongs to another app.', { status: 401, code: 'credential-refused', problem: { status: 401, reason: 'wrong_app' } }));
+      const answer = await call('post', '/exports');
+      expect(answer.body).toMatchObject({ code: 'QUOTA_UNAVAILABLE', reason: 'key_refused' });
+      expect(answer.body.message).toContain('the key belongs to another app');
+    });
+
+    it('says Bridge could not be reached, and keeps what went wrong out of the response', async () => {
+      hold.mockRejectedValueOnce(new BridgeError('network', 'Could not reach Bridge (POST /v2/billing/usage/holds).', { cause: new Error('ECONNREFUSED 10.0.0.7') }));
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ code: 'QUOTA_UNAVAILABLE', reason: 'unreachable' });
+      expect(answer.body.message).toBe("Bridge could not be reached to count 'exports', so the request was refused. Try again.");
+      expect(order).toEqual([]);
+    });
+
+    it('says Bridge answered with a server error', async () => {
+      hold.mockRejectedValueOnce(new BridgeError('unavailable', 'down', { status: 503 }));
+      const answer = await call('post', '/exports');
+      expect(answer.body).toMatchObject({ reason: 'unreachable' });
+      expect(answer.body.message).toContain('it answered 503');
+    });
+
+    it('names another refusal by its status and code, without Bridge words in the response', async () => {
+      hold.mockRejectedValueOnce(new BridgeError('forbidden', 'This caller may not call this route.', { status: 403, code: 'caller-not-allowed' }));
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ code: 'QUOTA_UNAVAILABLE', reason: 'refused' });
+      expect(answer.body.message).toBe("Bridge refused to count 'exports' (403 caller-not-allowed), so the request was refused.");
+      expect(order).toEqual([]);
+    });
+
+    it('says the SDK is not set up when the app key is missing', async () => {
+      hold.mockRejectedValueOnce(new BridgeError('misconfigured', 'Holding or reading a limit needs the app key: pass `appKey`.'));
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ reason: 'misconfigured' });
+      expect(answer.body.message).toContain('needs the app key');
+      expect(order).toEqual([]);
+    });
+
+    it('keeps a non-Bridge error out of the response', async () => {
+      hold.mockRejectedValueOnce(new Error('secret internals'));
+      const answer = await call('post', '/exports');
+      expect(answer.status).toBe(503);
+      expect(answer.body).toMatchObject({ reason: 'unreachable' });
+      expect(JSON.stringify(answer.body)).not.toContain('secret internals');
+    });
+
     it('gives the unit back when the handler throws, and the error reaches the caller', async () => {
       const answer = await call('post', '/exports-fails');
       expect(answer.status).toBe(500);
@@ -367,6 +446,28 @@ describe('plan limit decorators', () => {
         throw new Error('down');
       };
       await expect(quota.check(req, 'tickets')).rejects.toMatchObject({ status: 503 });
+    });
+
+    it('names the missing privilege when reading the quota is refused, in the response and the log line (TBP-1207)', async () => {
+      const { quota, req } = asked();
+      (app.get(BRIDGE_SERVER) as unknown as { usage: { quota: unknown } }).usage.quota = async () => {
+        throw new BridgeError('forbidden', 'This needs the privilege billing.usage:write.', { status: 403, code: 'privilege-missing', problem: { status: 403, privilege: 'billing.usage:write' } });
+      };
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const refused = await quota.check(req, 'tickets').then(() => null, (error: unknown) => error as { getStatus(): number; getResponse(): Record<string, unknown> });
+        expect(refused?.getStatus()).toBe(503);
+        expect(refused?.getResponse()).toMatchObject({
+          code: 'QUOTA_UNAVAILABLE',
+          reason: 'missing_privilege',
+          message: expect.stringContaining("Bridge refused to check the 'tickets' quota: the app key lacks billing.usage:write."),
+        });
+        const logged = warn.mock.calls.map((each) => String(each[0])).join('\n');
+        expect(logged).toContain('Quota for "tickets" refused (fail-closed): Bridge refused to check the \'tickets\' quota: the app key lacks billing.usage:write.');
+        expect(logged).toContain('(Bridge said: This needs the privilege billing.usage:write.)');
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('counts a counter once per idempotency key, scoped to the workspace and metric', async () => {
