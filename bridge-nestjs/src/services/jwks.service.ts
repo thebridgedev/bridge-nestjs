@@ -43,6 +43,9 @@ export class JwksService {
         jwksUrl: this.configService.jwksUrl,
         introspectionUrl: this.configService.introspectionUrl,
         issuer: this.configService.authBaseUrl,
+        // TBP-918: Bridge 2027's tokens name the app's own issuer, read from
+        // `<apiBaseUrl>/identity-access/apps/<app>/.well-known/openid-configuration`.
+        apiBaseUrl: this.configService.apiBaseUrl,
         // Bridge's own multi-app API accepts every app's users: no audience.
         audience: (this.configService.acceptTokensFromAnyApp
           ? undefined
@@ -84,6 +87,9 @@ export class JwksService {
 
 /** The `aid` an API token claims, read without verifying it. */
 function claimedAppId(token: string): string | undefined {
+  // TBP-918: a Bridge 2027 key names its app: `bk.<app>.<id>.<secret>`.
+  const key = /^bk\.([A-Za-z0-9][A-Za-z0-9_-]{0,63})\.[^.]+\.[^.]+$/.exec(token);
+  if (key) return key[1];
   try {
     const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
     const aid = payload?.aid ?? payload?.appId;

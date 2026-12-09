@@ -71,6 +71,29 @@ function coreConfig(callIndex = 0): JwksServiceConfig {
   return CoreJwksServiceMock.mock.calls[callIndex][0] as JwksServiceConfig;
 }
 
+describe('JwksService and Bridge 2027 (TBP-918)', () => {
+  beforeEach(() => {
+    coreVerifyToken = jest.fn();
+    coreVerifyApiToken = jest.fn().mockResolvedValue(mockApiTokenClaims);
+    CoreJwksServiceMock.mockReset();
+    CoreJwksServiceMock.mockImplementation(() => ({ verifyToken: coreVerifyToken, verifyApiToken: coreVerifyApiToken }));
+  });
+
+  it('hands auth-core the API address, where the app\'s discovery document is', async () => {
+    const { service } = makeService();
+    coreVerifyToken.mockResolvedValue(mockUserClaims);
+    await service.verifyToken('t');
+    expect(coreConfig().apiBaseUrl).toBe('https://api.example.com');
+    expect(coreConfig().issuer).toBe('https://api.example.com/auth');
+  });
+
+  it('in any-app mode checks a Bridge 2027 key as the app it names', async () => {
+    const { service } = makeService({ acceptTokensFromAnyApp: true } as Partial<BridgeConfig>);
+    await service.verifyApiToken('bk.customer-app.key1.secret', 'test-app');
+    expect(coreVerifyApiToken).toHaveBeenCalledWith('bk.customer-app.key1.secret', 'customer-app');
+  });
+});
+
 describe('JwksService (NestJS wrapper around auth-core)', () => {
   beforeEach(() => {
     coreVerifyToken = jest.fn();
