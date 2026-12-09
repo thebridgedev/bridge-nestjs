@@ -171,7 +171,7 @@ export class BridgeAuthGuard implements CanActivate {
         this.configService.log('API token pre-processed by middleware', {
           appId: apiTokenClaims!.appId,
         });
-      } else if (this.isJwtShaped(apiKey)) {
+      } else if (this.isJwtShaped(apiKey) || this.isBridgeKey(apiKey)) {
         // b. Standalone verification (customer NestJS apps)
         try {
           apiTokenClaims = await this.jwksService.verifyApiToken(
@@ -474,6 +474,14 @@ export class BridgeAuthGuard implements CanActivate {
     if (!token) return false;
     const parts = token.split('.');
     return parts.length === 3 && parts.every((p) => p.length > 0);
+  }
+
+  /**
+   * TBP-918 — a Bridge 2027 key: `bk.<app>.<id>.<secret>`. Checked by
+   * introspection at its app's own endpoint, like a today's API token.
+   */
+  private isBridgeKey(token: string): boolean {
+    return /^bk\.[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.[^.]+\.[^.]+$/.test(token ?? '');
   }
 
   /**

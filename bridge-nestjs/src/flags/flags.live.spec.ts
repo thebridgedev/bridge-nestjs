@@ -181,14 +181,16 @@ describe('BridgeFlagsModule — live channel (TBP-644)', () => {
     await flush();
     expect(h.websocketFactory).toHaveBeenCalledTimes(1);
     const ws = h.sockets[0];
+    // TBP-918: the connection opens as anonymous; the credential goes in each subscribe frame.
     const header = ws.protocols.find((p) => p.startsWith('header-'))!;
     const auth = JSON.parse(Buffer.from(header.slice('header-'.length), 'base64url').toString('utf8'));
-    expect(auth.Authorization).toBe(`Bearer ${API_KEY}`);
+    expect(auth.Authorization).toBe('anonymous');
 
     ws.onopen?.({});
     ws.onmessage?.({ data: JSON.stringify({ type: 'connection_ack' }) });
     const subscribes = ws.sent.map((s) => JSON.parse(s)).filter((f) => f.type === 'subscribe');
     expect(subscribes).toHaveLength(1);
+    expect(subscribes[0].authorization.Authorization).toBe(`Bearer ${API_KEY}`);
     expect(subscribes[0].channel).toMatch(new RegExp(`app.${APP}$`));
     await mod.close();
   });

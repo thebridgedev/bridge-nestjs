@@ -398,6 +398,17 @@ describe('BridgeAuthGuard', () => {
       expect(req.bridgeApiToken).toEqual(mockApiTokenClaims);
     });
 
+    it('a Bridge 2027 key (bk.<app>.<id>.<secret>) is introspected like an API token (TBP-918)', async () => {
+      reflector.getAllAndOverride.mockReturnValue(undefined);
+      jwksService.verifyApiToken.mockResolvedValue(mockApiTokenClaims);
+
+      const ctx = makeContext({ headers: { 'x-api-key': 'bk.test-app-id.key1.secret' } });
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(jwksService.verifyApiToken).toHaveBeenCalledWith('bk.test-app-id.key1.secret', expect.any(String));
+    });
+
     it('token appId !== config.appId → 401 (APP_MISMATCH)', async () => {
       reflector.getAllAndOverride.mockReturnValue(undefined);
       jwksService.verifyApiToken.mockRejectedValue(
