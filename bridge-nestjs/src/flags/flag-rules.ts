@@ -17,9 +17,9 @@ import type { BridgeFlags, CachedFlag } from '@nebulr-group/bridge-auth-core';
  * The app an API key belongs to, read from its `appId` claim.
  *
  * Decoded WITHOUT verifying: the value only names which app's rule set to
- * download, and that endpoint is public (it serves the same rules every
- * anonymous browser of the app receives). It never grants anything — the key
- * itself is verified by Bridge wherever it is used as a credential.
+ * download. It never grants anything — the key itself is sent as `x-api-key`
+ * and verified by Bridge. Bridge 2027's app keys are not tokens and carry no
+ * app id: pass `appId` with them (TBP-1263).
  */
 export function appIdFromApiKey(apiKey: string | undefined): string | undefined {
   const payload = typeof apiKey === 'string' ? apiKey.split('.')[1] : undefined;
@@ -35,8 +35,15 @@ export function appIdFromApiKey(apiKey: string | undefined): string | undefined 
 }
 
 export interface FlagRulesLoaderOptions {
+  /** The old API's address, ending in `/legacy` (TBP-1279). */
   apiBaseUrl: string;
   appId: string;
+  /**
+   * The app key, sent as `x-api-key` (TBP-1263). Bridge answers the rules only
+   * to the app's own key, with the `flags.flags:read` right; without it every
+   * load is refused and each flag answers its default.
+   */
+  apiKey?: string;
   fetchFn?: typeof fetch;
   now?: () => number;
   /** Called with a short, secret-free message when a load fails. */
@@ -44,8 +51,8 @@ export interface FlagRulesLoaderOptions {
 }
 
 /**
- * Loads the app's rule set from `GET /admin/flags-internal/flags-cache/:appId`
- * and replaces the `BridgeFlags` cache with it. Concurrent callers share one
+ * Loads the app's rule set from `GET <api>/legacy/admin/flags-internal/flags-cache/:appId`,
+ * with the app key in `x-api-key`, and replaces the `BridgeFlags` cache with it. Concurrent callers share one
  * request; a failed load keeps the last good rules (flags freeze, never reset).
  */
 export class FlagRulesLoader {
@@ -87,9 +94,15 @@ export class FlagRulesLoader {
   private async load(): Promise<boolean> {
     const url = `${this.opts.apiBaseUrl.replace(/\/+$/, '')}/admin/flags-internal/flags-cache/${encodeURIComponent(this.opts.appId)}`;
     try {
-      const res = await this.fetchFn(url, { headers: { accept: 'application/json' } });
+      const headers: Record<string, string> = { accept: 'application/json' };
+      if (this.opts.apiKey) headers['x-api-key'] = this.opts.apiKey;
+      const res = await this.fetchFn(url, { headers });
       if (!res.ok) {
-        this.opts.onError?.(`flag rules could not be loaded: GET flags-cache answered ${res.status}`);
+        const hint =
+          res.status === 401 || res.status === 403
+            ? ' (check that `apiKey` is this app\'s key and has the flags.flags:read right)'
+            : '';
+        this.opts.onError?.(`flag rules could not be loaded: GET flags-cache answered ${res.status}${hint}`);
         return false;
       }
       const body = (await res.json()) as unknown;

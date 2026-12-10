@@ -110,7 +110,7 @@ describe('BridgeFlagsModule — rule loading (TBP-644)', () => {
     const mod = await build(h);
     const flags = mod.get(BridgeFlagsService);
     expect(flags.flag('beta', false)).toBe(true);
-    expect(h.fetchFn.mock.calls.some(([u]) => u === `https://api.test/admin/flags-internal/flags-cache/${APP}`)).toBe(true);
+    expect(h.fetchFn.mock.calls.some(([u]) => u === `https://api.test/legacy/admin/flags-internal/flags-cache/${APP}`)).toBe(true);
     await mod.close();
   });
 
@@ -240,6 +240,88 @@ describe('BridgeFlagsModule — live channel (TBP-644)', () => {
     expect(mod.get(BridgeFlagsService).flag('beta', false)).toBe(true);
     expect(h.calls('/realtime/config')).toBe(0);
     expect(h.websocketFactory).not.toHaveBeenCalled();
+    await mod.close();
+  });
+});
+
+// TBP-1263 — pull mode sends the app key and goes to the old API under /legacy.
+describe('BridgeFlagsModule — app key and API address (TBP-1263)', () => {
+  const headersOf = (h: ReturnType<typeof harness>) =>
+    h.fetchFn.mock.calls
+      .filter(([u]) => String(u).includes('flags-cache'))
+      .map(([, init]) => ((init as RequestInit | undefined)?.headers ?? {}) as Record<string, string>);
+
+  it('pull mode sends the app key as x-api-key, to <api>/legacy, with an opaque Bridge 2027 key and appId', async () => {
+    const h = harness();
+    const mod = await build(h, { runtimeMode: 'pull', apiKey: 'bk_live_opaque', appId: APP });
+    expect(mod.get(BridgeFlagsService).flag('beta', false)).toBe(true);
+    const urls = h.fetchFn.mock.calls.map(([u]) => String(u));
+    expect(urls).toEqual([`https://api.test/legacy/admin/flags-internal/flags-cache/${APP}`]);
+    expect(headersOf(h)[0]['x-api-key']).toBe('bk_live_opaque');
+    await mod.close();
+  });
+
+  it('an address that already ends in /legacy (or a slash) is not doubled', async () => {
+    for (const apiBaseUrl of ['https://api.test/legacy', 'https://api.test/legacy/', 'https://api.test/']) {
+      const h = harness();
+      const mod = await build(h, { runtimeMode: 'pull', apiBaseUrl });
+      expect(h.fetchFn.mock.calls.map(([u]) => String(u))).toEqual([
+        `https://api.test/legacy/admin/flags-internal/flags-cache/${APP}`,
+      ]);
+      await mod.close();
+    }
+  });
+
+  it('without an address it uses the package default, api.thebridge.dev/legacy', async () => {
+    const h = harness();
+    const mod = await build(h, { runtimeMode: 'pull', apiBaseUrl: undefined });
+    expect(h.fetchFn.mock.calls.map(([u]) => String(u))).toEqual([
+      `https://api.thebridge.dev/legacy/admin/flags-internal/flags-cache/${APP}`,
+    ]);
+    await mod.close();
+  });
+
+  it('channel mode probes /realtime/config under /legacy with the key too', async () => {
+    const h = harness();
+    const mod = await build(h);
+    const probe = h.fetchFn.mock.calls.find(([u]) => String(u).endsWith('/realtime/config'));
+    expect(probe?.[0]).toBe('https://api.test/legacy/realtime/config');
+    expect(headersOf(h)[0]['x-api-key']).toBe(API_KEY);
+    await mod.close();
+  });
+
+  it('a refused load is reported through onError (and kept apart from "no rules")', async () => {
+    const h = harness();
+    h.fetchFn.mockImplementation(async () => reply({ message: 'Unauthorized' }, 401));
+    const onError = jest.fn();
+    const mod = await build(h, { runtimeMode: 'pull', onError });
+    expect(mod.get(BridgeFlagsService).flag('beta', false)).toBe(false);
+    expect(onError).toHaveBeenCalledWith(expect.any(Error));
+    expect(onError.mock.calls[0][0].message).toMatch(/answered 401.*flags\.flags:read/);
+    await mod.close();
+  });
+
+  it('a missing app id is reported through onError', async () => {
+    const h = harness();
+    const onError = jest.fn();
+    const mod = await build(h, { runtimeMode: 'pull', apiKey: 'bk_live_opaque', onError });
+    expect(h.fetchFn).not.toHaveBeenCalled();
+    expect(onError.mock.calls[0][0].message).toMatch(/No app id/);
+    await mod.close();
+  });
+
+  it('a throwing onError does not break module start or flag reads', async () => {
+    const h = harness();
+    h.fetchFn.mockImplementation(async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    const mod = await build(h, {
+      runtimeMode: 'pull',
+      onError: () => {
+        throw new Error('handler bug');
+      },
+    });
+    expect(mod.get(BridgeFlagsService).flag('beta', false)).toBe(false);
     await mod.close();
   });
 });

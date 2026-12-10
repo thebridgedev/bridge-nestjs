@@ -41,13 +41,14 @@ describe('realtimeAcceptsApiToken', () => {
 });
 
 describe('FlagRulesLoader', () => {
-  function setup(fetchImpl: (url: string) => Promise<Response>, now = () => 1_000) {
+  function setup(fetchImpl: (url: string) => Promise<Response>, now = () => 1_000, apiKey?: string) {
     const bridge = new BridgeFlags({ mode: 'backend' });
     const fetchFn = jest.fn(fetchImpl) as unknown as typeof fetch;
     const errors: string[] = [];
     const loader = new FlagRulesLoader(bridge, {
       apiBaseUrl: 'https://api.test/',
       appId: 'app 1',
+      apiKey,
       fetchFn,
       now,
       onError: (m) => errors.push(m),
@@ -119,6 +120,31 @@ describe('FlagRulesLoader', () => {
     expect(errors).toEqual([
       expect.stringMatching(/answered 503/),
       expect.stringMatching(/did not return a list/),
+    ]);
+  });
+
+  // TBP-1263 — the app key goes in x-api-key; a refusal says what to check.
+  it('sends the app key as x-api-key', async () => {
+    const { fetchFn, loader } = setup(async () => reply([ON]), undefined, 'bk_live_opaque');
+    await loader.refresh();
+    expect(fetchFn.mock.calls[0][1].headers).toEqual({ accept: 'application/json', 'x-api-key': 'bk_live_opaque' });
+  });
+
+  it('sends no x-api-key header when no key is given', async () => {
+    const { fetchFn, loader } = setup(async () => reply([ON]));
+    await loader.refresh();
+    expect(fetchFn.mock.calls[0][1].headers).toEqual({ accept: 'application/json' });
+  });
+
+  it('a 401 or 403 names the key and the right to check', async () => {
+    let status = 401;
+    const { loader, errors } = setup(async () => reply({}, status), undefined, 'k');
+    await loader.refresh();
+    status = 403;
+    await loader.refresh();
+    expect(errors).toEqual([
+      expect.stringMatching(/answered 401 .*apiKey.*flags\.flags:read/),
+      expect.stringMatching(/answered 403 .*flags\.flags:read/),
     ]);
   });
 });

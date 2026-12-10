@@ -40,16 +40,33 @@ export interface FlagAttributeSource {
 }
 
 export interface BridgeFlagsModuleOptions {
-  /** Bridge API base URL. */
-  apiBaseUrl: string;
-  /** JWT-shaped workspace API key. */
+  /**
+   * Bridge's API address, the same setting as `BridgeModule`'s: the old API
+   * answers under `/legacy`, which is added when missing
+   * (`https://api.thebridge.dev` and `https://api.thebridge.dev/legacy` both
+   * work). Default `https://api.thebridge.dev/legacy` (TBP-1279, TBP-1263).
+   */
+  apiBaseUrl?: string;
+  /**
+   * The app key, sent as `x-api-key` on every call (the rule load, live
+   * updates, telemetry). It needs the `flags.flags:read` right to load the
+   * flag rules (TBP-1263).
+   */
   apiKey: string;
   /**
-   * The app whose flags this service evaluates. Optional when `apiKey` is a
-   * Bridge API token — its `appId` claim is used. Needed to load the flag
+   * The app whose flags this service evaluates. Needed with Bridge 2027's app
+   * keys, which carry no app id; optional only when `apiKey` is an older
+   * Bridge API token, whose `appId` claim is used. Needed to load the flag
    * rules and to subscribe to the app's live channel.
    */
   appId?: string;
+  /**
+   * Called when the flag rules cannot be loaded (TBP-1263): no app id, a
+   * refused key, Bridge unreachable. Each failure is also logged as a warning.
+   * Flags keep the last rules that loaded, or answer their defaults when none
+   * have, so a failure here is never the same as "no rules".
+   */
+  onError?: (error: Error) => void;
   /**
    * Runtime mode. Defaults to 'backend' — the server-side semantics that
    * refuse to bucket rolled-out rules without an explicit identity.

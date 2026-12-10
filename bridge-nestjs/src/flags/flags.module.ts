@@ -8,8 +8,9 @@
 // Usage:
 //   imports: [
 //     BridgeFlagsModule.forRoot({
-//       apiBaseUrl: 'https://api.thebridge.dev',
-//       apiKey: process.env.BRIDGE_API_KEY!,
+//       apiBaseUrl: 'https://api.thebridge.dev/legacy', // the default
+//       apiKey: process.env.BRIDGE_API_KEY!, // the app key, sent as x-api-key
+//       appId: process.env.BRIDGE_APP_ID!,
 //     }),
 //   ],
 //
@@ -35,6 +36,7 @@ import {
   BRIDGE_PULL_CACHE,
   type BridgeFlagsModuleOptions,
 } from './flags.tokens';
+import { BRIDGE_DEFAULTS, legacyApiBase } from '../types/config';
 
 @Global()
 @Module({})
@@ -154,28 +156,38 @@ async function buildBridge(opts: BridgeFlagsModuleOptions): Promise<BridgeFlags>
   // 'channel' (default) keeps one open where Bridge lets a server SDK in.
   const runtimeMode = opts.runtimeMode ?? 'channel';
   const logger = new Logger('BridgeFlags');
-  const apiBaseUrl = opts.apiBaseUrl.replace(/\/+$/, '');
+  // The package's one API address, under /legacy (TBP-1279, TBP-1263).
+  const apiBaseUrl = legacyApiBase(opts.apiBaseUrl || BRIDGE_DEFAULTS.apiBaseUrl);
   const fetchFn: typeof fetch = opts.realtime?.fetchFn ?? ((...args) => globalThis.fetch(...args));
   const refreshMs = opts.pullCache?.ttlMs ?? DEFAULT_REFRESH_MS;
   const appId = opts.appId ?? opts.realtime?.appId ?? appIdFromApiKey(opts.apiKey);
 
   // TBP-644 — the rule cache. Nothing used to fill it, so every flag() on a
   // server answered its default (see flag-rules.ts).
+  // TBP-1263 — every failure is logged and handed to `onError`; it is never
+  // read as "no rules".
   let lastLoadError: string | undefined;
+  const reportLoadError = (message: string): void => {
+    if (message !== lastLoadError) logger.warn(message);
+    lastLoadError = message;
+    try {
+      opts.onError?.(new Error(message));
+    } catch {
+      /* the app's handler must not break flag reads */
+    }
+  };
   const loader = appId
     ? new FlagRulesLoader(bridge, {
         apiBaseUrl,
         appId,
+        apiKey: opts.apiKey,
         fetchFn,
-        onError: (message) => {
-          if (message !== lastLoadError) logger.warn(message);
-          lastLoadError = message;
-        },
+        onError: reportLoadError,
       })
     : undefined;
   if (!loader) {
-    logger.warn(
-      'No app id: pass `appId` to BridgeFlagsModule.forRoot (or use a Bridge API token as `apiKey`). Without it the flag rules cannot be loaded and every flag() returns its default.',
+    reportLoadError(
+      'No app id: pass `appId` to BridgeFlagsModule.forRoot (Bridge 2027 app keys carry none). Without it the flag rules cannot be loaded and every flag() returns its default.',
     );
   }
 
@@ -248,7 +260,7 @@ async function buildBridge(opts: BridgeFlagsModuleOptions): Promise<BridgeFlags>
   }) as unknown as BridgeFlags['flag'];
 
   const telemetry = new TelemetryBatcher({
-    apiBaseUrl: opts.apiBaseUrl,
+    apiBaseUrl,
     apiKey: opts.apiKey,
     ...opts.telemetry,
   });
