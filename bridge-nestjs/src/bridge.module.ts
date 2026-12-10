@@ -45,8 +45,8 @@ function serverFor(options: BridgeModuleOptions): BridgeServer {
     ...(options.maxQueuedReports === undefined ? {} : { maxQueuedReports: options.maxQueuedReports }),
     ...(options.maxQueuedAgeMs === undefined ? {} : { maxQueuedAgeMs: options.maxQueuedAgeMs }),
     ...(options.workspaceReadsTtlMs === undefined ? {} : { workspaceReadsTtlMs: options.workspaceReadsTtlMs }),
-    // With the app key, auth-core tells Bridge once at start that this backend runs bridge-nestjs, so the app's command
-    // center lists it without anyone signing in. Never waited for; a failure is logged and dropped.
+    // auth-core names bridge-nestjs in Bridge-Client on every request to Bridge with the app key, so the app's
+    // command center lists this backend without anyone signing in. Information only.
     packages: [{ name: 'bridge-nestjs', version: VERSION }],
     log: (message, details) => (options.debug ? logger.debug(details === undefined ? message : `${message} ${JSON.stringify(details)}`) : undefined),
   });

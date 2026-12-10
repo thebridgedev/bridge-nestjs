@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VERSION } from '../src/version';
 import { createSignedIssuer } from './support/signed-issuer';
-import { eventually, startApp } from './support/test-app';
+import { startApp } from './support/test-app';
 
-// TBP-1048: a backend on bridge-nestjs says once at start, with the app key, that it runs bridge-nestjs, so the app's command
-// center lists it although nobody signed in; auth-core, which came with it, is not said beside it (TBP-1047).
+// TBP-1048, TBP-1257: a backend on bridge-nestjs names bridge-nestjs in Bridge-Client on every request to Bridge with the
+// app key, so the app's command center lists it although nobody signed in. Bridge took away the separate report.
 describe('the package a backend runs', () => {
   let app: INestApplication | undefined;
   afterEach(async () => {
@@ -19,20 +19,13 @@ describe('the package a backend runs', () => {
     expect(VERSION).toBe(pkg.version);
   });
 
-  it('says bridge-nestjs once at start, with the app key, no sign-in needed', async () => {
+  it('sends no packages report: Bridge lists no such endpoint any more', async () => {
     const issuer = await createSignedIssuer();
     app = await startApp(issuer);
-    const said = () => issuer.calls.filter((each) => each.method === 'POST' && new URL(each.url).pathname === '/v2/app-registry/packages-seen');
-    await eventually(async () => expect(said().length).toBe(1));
-    expect(said()[0]!.body).toEqual({ package: 'bridge-nestjs', version: VERSION });
-    expect(said()[0]!.headers['x-api-key']).toBe('app-key-for-tests');
-    expect(said()[0]!.headers['authorization']).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(issuer.calls.filter((each) => new URL(each.url).pathname.endsWith('/packages-seen'))).toEqual([]);
   });
 
-  it('a backend still starts when Bridge refuses the report', async () => {
-    const issuer = await createSignedIssuer();
-    issuer.answer('POST', '/v2/app-registry/packages-seen', { status: 500 });
-    app = await startApp(issuer);
-    expect(app.getHttpServer()).toBeDefined();
-  });
+  // Needs the auth-core release that sends the header (1.0.0-alpha.34, not yet published in TBP-1257 part D).
+  it.todo('names bridge-nestjs, then auth-core, in Bridge-Client on every request with the app key');
 });

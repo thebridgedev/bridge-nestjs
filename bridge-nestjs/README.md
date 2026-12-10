@@ -28,7 +28,7 @@ export class AppModule {}
 | Setting | Environment | What it is |
 |---|---|---|
 | `issuer` | `BRIDGE_ISSUER` | Your app's issuer, the same one your frontend uses. Everything else (key set, revocation list, API addresses) is read from it. |
-| `appKey` | `BRIDGE_APP_KEY` | Your app's own key, for "count this" and the management client. Server only. |
+| `appKey` | `BRIDGE_APP_KEY` | Your app's own key. Token checks read the app's revocation list with it (Bridge serves it to the app's own key only), so the guard needs it; also "count this" and the management client. Server only. |
 | `webhookSecrets` | `BRIDGE_WEBHOOK_SECRETS` | Your webhook signing secret; two, comma-separated, while a rotation's overlap lasts. |
 
 With `guard: { global: true }` every route needs a valid credential unless it says `@Public()`.

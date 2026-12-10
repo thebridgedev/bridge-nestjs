@@ -69,7 +69,6 @@ export async function createSignedIssuer() {
         billing: v2('/billing'),
         flags: v2('/flags'),
         flags_visitor: v2(`/flags/apps/${APP}`),
-        packages_seen: v2('/app-registry/packages-seen'),
       },
     },
     bridge_revocation_lanes: Object.fromEntries(LANES.map((lane) => [lane, laneUrl(lane)])),
