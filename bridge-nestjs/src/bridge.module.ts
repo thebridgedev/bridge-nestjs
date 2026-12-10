@@ -6,7 +6,7 @@ import { BRIDGE_CONFIG, BridgeConfigService } from './services/bridge-config.ser
 import { FeatureFlagService } from './services/feature-flag.service';
 import { JwksService } from './services/jwks.service';
 import { BridgeHttpService } from './services/bridge-http.service';
-import { BRIDGE_DEFAULTS, BridgeConfig, BridgeModuleAsyncOptions, BridgeModuleConfig } from './types/config';
+import { BRIDGE_DEFAULTS, BridgeConfig, BridgeModuleAsyncOptions, BridgeModuleConfig, legacyApiBase } from './types/config';
 // TBP-704 — plan limits and entitlements as decorators.
 import { BridgeQuotaService } from './quota/quota.service';
 import { BridgeQuotaInterceptor } from './quota/quota.interceptor';
@@ -151,7 +151,7 @@ export class BridgeModule {
       {
         provide: BRIDGE_OPTIONS,
         useValue: {
-          apiBaseUrl: config.apiBaseUrl ?? BRIDGE_DEFAULTS.apiBaseUrl,
+          apiBaseUrl: legacyApiBase(config.apiBaseUrl || BRIDGE_DEFAULTS.apiBaseUrl),
           appId: config.appId,
           ttlMs: 30_000,
         },

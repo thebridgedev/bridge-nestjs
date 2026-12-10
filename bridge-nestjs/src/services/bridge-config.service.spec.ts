@@ -15,7 +15,9 @@ describe('BridgeConfigService', () => {
   describe('defaults', () => {
     it('should derive authBaseUrl from default apiBaseUrl', () => {
       const svc = makeService();
-      expect(svc.authBaseUrl).toBe(`${BRIDGE_DEFAULTS.apiBaseUrl}/auth`);
+      // Today's tokens name the API's root + /auth as issuer; the calls go to /legacy (TBP-1279).
+      expect(svc.authBaseUrl).toBe('https://api.thebridge.dev/auth');
+      expect(BRIDGE_DEFAULTS.apiBaseUrl).toBe('https://api.thebridge.dev/legacy');
     });
 
     it('should derive cloudViewsBaseUrl from default apiBaseUrl', () => {

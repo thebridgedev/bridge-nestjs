@@ -109,7 +109,9 @@ function res(body: unknown, status = 200): Response {
 }
 
 const fetchMock = jest.fn(async (url: string, init: RequestInit = {}) => {
-  const path = url.slice(API.length);
+  // Every call goes to the old API under /legacy (TBP-1279); anything else is no route here.
+  const rest = url.slice(API.length);
+  const path = rest.startsWith('/legacy/') ? rest.slice('/legacy'.length) : `not under /legacy: ${rest}`;
   const method = init.method ?? 'GET';
   const headers = (init.headers ?? {}) as Record<string, string>;
   calls.push({

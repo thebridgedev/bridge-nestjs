@@ -83,7 +83,8 @@ describe('JwksService and Bridge 2027 (TBP-918)', () => {
     const { service } = makeService();
     coreVerifyToken.mockResolvedValue(mockUserClaims);
     await service.verifyToken('t');
-    expect(coreConfig().apiBaseUrl).toBe('https://api.example.com');
+    // The old API under /legacy (TBP-1279): auth-core finds the app's discovery document at the root from it.
+    expect(coreConfig().apiBaseUrl).toBe('https://api.example.com/legacy');
     expect(coreConfig().issuer).toBe('https://api.example.com/auth');
   });
 
@@ -180,7 +181,7 @@ describe('JwksService (NestJS wrapper around auth-core)', () => {
       expect(coreConfig()).toEqual(
         expect.objectContaining({
           jwksUrl: 'https://api.example.com/auth/.well-known/jwks.json',
-          introspectionUrl: 'https://api.example.com/account/api-token/introspect',
+          introspectionUrl: 'https://api.example.com/legacy/account/api-token/introspect',
           issuer: 'https://api.example.com/auth',
           audience: 'test-app',
           introspectionCacheTtlMs: 0,
@@ -297,7 +298,7 @@ describe('JwksService (NestJS wrapper around auth-core)', () => {
       await service.verifyApiToken('api.token.here', 'test-app');
 
       expect(coreConfig().introspectionUrl).toBe(
-        'https://api.example.com/account/api-token/introspect',
+        'https://api.example.com/legacy/account/api-token/introspect',
       );
       expect(JSON.stringify(coreConfig())).not.toContain('account/app/.well-known/jwks.json');
     });
