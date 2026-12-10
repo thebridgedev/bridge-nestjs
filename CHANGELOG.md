@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.11] - 2026-12-10
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.34 (was 1.0.0-alpha.25).
+
 ### Changed
 
-- **Package versions come with each request (TBP-1257).** auth-core names `bridge-nestjs` (then auth-core) in the `Bridge-Client` header on every request to Bridge with the app key; Bridge removed the separate packages report, and the test issuer no longer lists it. Takes effect with the auth-core release that sends the header (1.0.0-alpha.34, not yet published); its test is a `todo` until the bump.
+- **Package versions come with each request (TBP-1257).** auth-core names `bridge-nestjs` (then auth-core) in the `Bridge-Client` header on every request to Bridge with the app key; Bridge removed the separate packages report, and the test issuer no longer lists it. Takes effect with auth-core 1.0.0-alpha.34, which this release depends on.
 - **The guard needs `appKey`** once on that auth-core: Bridge serves an app's revocation list to its own key only, so without the key every token is refused (`misconfigured`). The README says so.
 
 ## [1.0.0-alpha.10] - 2026-12-08
