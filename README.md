@@ -73,7 +73,7 @@ npm run e2e:test     # the demo app end to end
 
 ```bash
 BRIDGE_ISSUER=https://…/identity-access/apps/<your app id>
-BRIDGE_APP_KEY=…              # "count this" and the management client
+BRIDGE_APP_KEY=…              # required: token checks, "count this" and the management client
 BRIDGE_WEBHOOK_SECRETS=whsec_…
 BRIDGE_DEBUG=true
 ```

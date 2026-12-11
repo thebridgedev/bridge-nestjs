@@ -53,6 +53,16 @@ function rulePathOf(request: HttpRequestLike): string {
   );
 }
 
+/**
+ * Whether a rule's `method` covers the request's method, ignoring case. The router runs a GET handler for HEAD too
+ * (Express and Fastify both do), so a GET rule covers HEAD: otherwise a HEAD request would run the handler without
+ * the rule's gate (TBP-1288). A HEAD rule covers only HEAD.
+ */
+function ruleCoversMethod(ruleMethod: string, method: string): boolean {
+  const named = ruleMethod.trim().toUpperCase();
+  return named === method || (named === 'GET' && method === 'HEAD');
+}
+
 const GRAPHQL_FIELD = /^[_A-Za-z][_0-9A-Za-z]*\.[_A-Za-z][_0-9A-Za-z]*$/;
 
 function checkRule(rule: RouteRule): void {
@@ -130,10 +140,10 @@ export class BridgeAuthGuard implements CanActivate {
       return field === null ? undefined : this.rules.find(({ rule }) => rule.graphqlField === field)?.rule;
     }
     const path = rulePathOf(request);
-    const method = (request.method ?? '').toUpperCase();
+    const method = (request.method ?? '').trim().toUpperCase();
     return this.rules.find(({ rule, pattern }) => {
       if (pattern === null) return false;
-      if (rule.method !== undefined && rule.method.toUpperCase() !== method) return false;
+      if (rule.method !== undefined && !ruleCoversMethod(rule.method, method)) return false;
       return pattern.test(path);
     })?.rule;
   }

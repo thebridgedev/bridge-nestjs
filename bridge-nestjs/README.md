@@ -28,7 +28,7 @@ export class AppModule {}
 | Setting | Environment | What it is |
 |---|---|---|
 | `issuer` | `BRIDGE_ISSUER` | Your app's issuer, the same one your frontend uses. Everything else (key set, revocation list, API addresses) is read from it. |
-| `appKey` | `BRIDGE_APP_KEY` | Your app's own key. Token checks read the app's revocation list with it (Bridge serves it to the app's own key only), so the guard needs it; also "count this" and the management client. Server only. |
+| `appKey` | `BRIDGE_APP_KEY` | Your app's own key. Token checks read the app's revocation list with it (Bridge serves it to the app's own key only), so the guard needs it; also "count this" and the management client. Required: the app refuses to start without it, rather than refuse every token. Server only. |
 | `webhookSecrets` | `BRIDGE_WEBHOOK_SECRETS` | Your webhook signing secret; two, comma-separated, while a rotation's overlap lasts. |
 
 With `guard: { global: true }` every route needs a valid credential unless it says `@Public()`.
@@ -144,7 +144,7 @@ guard: {
 }
 ```
 
-A `match` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`.
+A `match` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`. A rule's `method` (`{ match: '/reports/*', method: 'GET', featureFlag: 'reports' }`) ignores case, and `GET` covers `HEAD` too, since the router runs the GET handler for a HEAD request.
 
 A GraphQL call is matched by `graphqlField` rules only, on the resolver it runs: `Type.field` from your schema. Each field a document asks for is checked on its own, so the operation's name, which the client chooses, cannot open or skip a gate. `@Public()` and `@RequireFlag()` on a resolver work as on a controller.
 

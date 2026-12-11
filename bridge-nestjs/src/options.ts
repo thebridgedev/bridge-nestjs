@@ -32,7 +32,7 @@ export interface RouteRule {
    * the operation's name, which the client chooses, never decides.
    */
   graphqlField?: string;
-  /** Limit a `match` rule to one HTTP method. */
+  /** Limit a `match` rule to one HTTP method. `GET` covers `HEAD` too, as the router runs the GET handler for both. */
   method?: string;
   /**
    * Open to everyone, signed in or not (as `@Public()`). Without it the route
@@ -70,8 +70,10 @@ export interface BridgeModuleOptions {
    */
   issuer: string;
   /**
-   * The app's own key, for counting usage and for the management client.
-   * Keep it on the server, in an environment variable.
+   * The app's own key: the revocation list every token check needs is read
+   * with it, and so are usage counts and the management client. Required:
+   * the module refuses to start without it (from `BRIDGE_APP_KEY` when not
+   * given). Keep it on the server, in an environment variable.
    */
   appKey?: string;
   /** The access tokens' audience, only for an issuer whose metadata does not name it. */

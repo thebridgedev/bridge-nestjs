@@ -1,4 +1,5 @@
-import { BridgeError, type BridgeErrorKind, type BridgeServer } from '@nebulr-group/bridge-auth-core/server';
+import { BridgeError, bridgeClientFetch, type BridgeErrorKind, type BridgeServer } from '@nebulr-group/bridge-auth-core/server';
+import { VERSION } from '../version';
 
 /**
  * The management client: the app's server calling Bridge's public API.
@@ -60,6 +61,9 @@ export interface ManagementOptions {
   /** How long one call may take, answer included, before it fails with `network`. @default 10000 */
   readonly timeoutMs?: number;
 }
+
+/** What this client names in `Bridge-Client`, before auth-core. */
+const PACKAGES = [{ name: 'bridge-nestjs', version: VERSION }] as const;
 
 /** How long a management call may take by default. */
 export const MANAGEMENT_TIMEOUT_MS = 10_000;
@@ -152,7 +156,9 @@ class Caller {
     const ifMatch = request.ifMatch === undefined ? undefined : ifMatchOf(request.ifMatch);
     if (ifMatch !== undefined) headers['if-match'] = ifMatch;
     if (request.body !== undefined) headers['content-type'] = 'application/json';
-    const fetchFn = this.options.fetch ?? globalThis.fetch;
+    // Every call carries a credential, so each one to Bridge's origin (the issuer's) names bridge-nestjs, then auth-core,
+    // in Bridge-Client, as auth-core's own requests do. Information only (TBP-1288).
+    const fetchFn = bridgeClientFetch({ issuer: this.options.server.metadata().issuer, packages: PACKAGES, fetch: this.options.fetch ?? globalThis.fetch });
     const timeoutMs = this.options.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
     const signal = AbortSignal.timeout(timeoutMs);
     const unreachable = (cause: unknown): BridgeError =>

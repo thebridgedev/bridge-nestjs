@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.12] - 2026-12-11
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.35 (was 1.0.0-alpha.34).
+
+### Fixed
+
+- **A GET rule covers HEAD (TBP-1288, security).** The router runs a GET handler for a HEAD request too, but a route rule's `method` was compared exactly, so a rule such as `{ match: '/reports', method: 'GET', featureFlag: 'reports' }` did not match a HEAD request: the handler ran without the rule's flag gate (and, with `defaultAccess: 'public'`, without a credential). The answer had no body, but the handler's work was done. A `GET` rule now covers `HEAD` as well; a `HEAD` rule still covers only `HEAD`, and a rule's method ignores case and blanks. A `public: true` GET rule opens HEAD too, which runs the same handler. Rules without `method`, decorators (`@RequireFlag`, `@Public()`) and path matching are unchanged; tests cover case, trailing and repeated slashes and escapes with GET and HEAD.
+
+### Changed
+
+- **The module refuses to start without the app key (TBP-1288).** Since auth-core 1.0.0-alpha.34 every token check needs the app key (Bridge serves the app's revocation list to its own key only), so a module started without one answered every request with a credential `401` (`misconfigured`). Now `BridgeModule.forRoot` and `forRootAsync` throw when the app starts and `appKey` (or `BRIDGE_APP_KEY`) is missing or blank, with a message that says how to pass it. Building (`nest build`) is not affected; only starting the app. As bridge-svelte 1.0.0-alpha.43 does. The boot test from the packed package now passes a key and checks that the app refuses to start without one.
+- **The management client names its packages (TBP-1288).** `BridgeManagementService` (and `createBridgeManagement` from this package) now sends `Bridge-Client: bridge-nestjs/<version> auth-core/<version>` on every call to Bridge's origin, with the app key, a workspace key or the person's token, through auth-core's `bridgeClientFetch`. Never to another origin. Information only.
+
 ## [1.0.0-alpha.11] - 2026-12-10
 
 On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.34 (was 1.0.0-alpha.25).

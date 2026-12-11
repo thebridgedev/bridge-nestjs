@@ -27,14 +27,24 @@ export function resolveBridgeOptions(options: Partial<BridgeModuleOptions> = {},
   };
 }
 
+/** Why `BridgeModule` will not start without the app key, and the fix (TBP-1288). */
+const NO_APP_KEY =
+  '[bridge] BridgeModule has no app key (appKey is empty), so every token check would be refused: Bridge gives the ' +
+  "revocation list only to the app's own key. Pass `appKey`: your app's key (`bridge key create`), kept in the " +
+  "server's secrets as BRIDGE_APP_KEY, which `BridgeModule.forRoot()` reads when `appKey` is not given. With " +
+  '`forRootAsync`, return `appKey` from `useFactory` (for example `config.get(\'BRIDGE_APP_KEY\')`).';
+
 function serverFor(options: BridgeModuleOptions): BridgeServer {
   if (typeof options.issuer !== 'string' || options.issuer === '') {
     throw new Error('BridgeModule needs the issuer: pass `issuer`, or set BRIDGE_ISSUER. It is the app\'s issuer, as the browser SDK takes it.');
   }
+  // Without the app key the revocation list cannot be read and every token would be refused: say so when the app
+  // starts, not as a refusal on each call. Building (`nest build`, tsc) never runs this; only starting the app does.
+  if (typeof options.appKey !== 'string' || options.appKey.trim() === '') throw new Error(NO_APP_KEY);
   const logger = new Logger('Bridge');
   return createBridgeServer({
     issuer: options.issuer,
-    ...(options.appKey ? { appKey: options.appKey } : {}),
+    appKey: options.appKey,
     ...(options.audience ? { audience: options.audience } : {}),
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.maxLagMs === undefined ? {} : { maxLagMs: options.maxLagMs }),
