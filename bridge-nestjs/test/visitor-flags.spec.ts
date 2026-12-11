@@ -71,7 +71,7 @@ describe('flags on a public route, for a caller who is not signed in', () => {
   });
 
   it('the service gives the visitor\'s flags for code with no request, with hints the server passes on', async () => {
-    const flags = await app.get(BridgeService).visitorFlags({ country: 'SE' });
+    const flags = await app.get(BridgeService).flags.forVisitor({ country: 'SE' });
     expect(flags.enabled('banner')).toBe(true);
     expect(issuer.visitorAsks.at(-1)?.body).toEqual({ context: { country: 'SE' } });
   });

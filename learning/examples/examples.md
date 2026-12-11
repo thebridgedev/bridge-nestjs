@@ -27,9 +27,9 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
         global: true,
         defaultAccess: 'protected',
         rules: [
-          { path: '/health', privilege: 'ANONYMOUS' },
-          { path: '/webhooks/*', privilege: 'ANONYMOUS' },
-          { path: '/account/users', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
+          { match: '/health', public: true },
+          { match: '/webhooks/*', public: true },
+          { match: '/account/users', featureFlag: 'manage-users' },
         ],
       },
     }),

@@ -3,12 +3,18 @@ import type { BridgeServerOptions } from '@nebulr-group/bridge-auth-core/server'
 /** A flag requirement: one flag, any of several, or all of several. */
 export type FeatureFlagRequirement = string | { any: string[] } | { all: string[] };
 
-/** Whether a route needs a signed-in caller. */
+/**
+ * Whether a route needs a signed-in caller.
+ * @deprecated A rule's `privilege` is going: `'ANONYMOUS'` is `public: true`, and `'AUTHENTICATED'` is a rule without
+ * `public`. Still works.
+ */
 export type RoutePrivilege = 'ANONYMOUS' | 'AUTHENTICATED';
 
 /**
  * A rule for routes you would rather list in one place than decorate. A
- * decorator on the handler wins over a rule.
+ * decorator on the handler wins over a rule. The keys are bridge-svelte's
+ * where they mean the same (`match`, `public`, `featureFlag`); `method` and
+ * `graphqlField` are an API's own.
  */
 export interface RouteRule {
   /**
@@ -17,6 +23,8 @@ export interface RouteRule {
    * as it was declared (`/users/:id`, with any global prefix), never against
    * the URL the client sent: `/users/*` covers `@Get('users/:id')`.
    */
+  match?: string;
+  /** @deprecated The old name of `match`. Still works. */
   path?: string;
   /**
    * A GraphQL resolver, as `Type.field` from your schema (`Query.catalog`,
@@ -24,10 +32,18 @@ export interface RouteRule {
    * the operation's name, which the client chooses, never decides.
    */
   graphqlField?: string;
-  /** Limit a `path` rule to one HTTP method. */
+  /** Limit a `match` rule to one HTTP method. `GET` covers `HEAD` too, as the router runs the GET handler for both. */
   method?: string;
-  /** `ANONYMOUS`: open to everyone. `AUTHENTICATED`: needs a valid credential. */
-  privilege: RoutePrivilege;
+  /**
+   * Open to everyone, signed in or not (as `@Public()`). Without it the route
+   * needs a valid credential, whatever `defaultAccess` says.
+   */
+  public?: boolean;
+  /**
+   * @deprecated `'ANONYMOUS'` is `public: true`; `'AUTHENTICATED'` is a rule
+   * without `public`. Still works.
+   */
+  privilege?: RoutePrivilege;
   /** The flag (or flags) that must be on for the caller. */
   featureFlag?: FeatureFlagRequirement;
 }
@@ -54,8 +70,10 @@ export interface BridgeModuleOptions {
    */
   issuer: string;
   /**
-   * The app's own key, for counting usage and for the management client.
-   * Keep it on the server, in an environment variable.
+   * The app's own key: the revocation list every token check needs is read
+   * with it, and so are usage counts and the management client. Required:
+   * the module refuses to start without it (from `BRIDGE_APP_KEY` when not
+   * given). Keep it on the server, in an environment variable.
    */
   appKey?: string;
   /** The access tokens' audience, only for an issuer whose metadata does not name it. */
@@ -72,9 +90,9 @@ export interface BridgeModuleOptions {
   debug?: boolean;
   /** How far behind the revocation list may fall before checks answer 503. @default 300000 */
   maxLagMs?: number;
-  /** The tighter limit for writes. @default 30000 */
+  /** The tighter limit for writes. @default 90000 */
   strictLagMs?: number;
-  /** How often new revocations are fetched. @default 2000 */
+  /** How often new revocations are fetched while tokens are being checked; once a minute while none are. @default 5000 */
   revocationIntervalMs?: number;
   /** How often counted usage is sent. @default 5000 */
   usageFlushMs?: number;
@@ -85,6 +103,8 @@ export interface BridgeModuleOptions {
    * and sent again counts once. Without it, usage waits in memory only.
    */
   usageStore?: BridgeServerOptions['usageStore'];
+  /** How long `BridgeService.flags.forWorkspace` and `quota(metric, { workspace })` keep an answer per workspace. 0 asks every time. @default 30000 */
+  workspaceReadsTtlMs?: number;
   /** The most reports kept while Bridge cannot take them. @default 10000 */
   maxQueuedReports?: number;
   /** How long a report may wait before it is dropped instead of sent, at most 34 days. @default 2592000000 (30 days) */

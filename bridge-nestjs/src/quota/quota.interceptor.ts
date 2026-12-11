@@ -6,16 +6,18 @@
 //
 // Before the handler: the entitlement (403), then one unit held for the
 // quota (402).
-// After the handler: when it answered 2xx, the unit is confirmed and a gauge
-// is set to its count. A handler that throws, or that sets a 4xx/5xx status
-// itself, gives the unit back and records nothing.
+// After the handler: when it answered 2xx, the unit is confirmed. A gauge's
+// count goes with the confirm, so Bridge sets the level in the same step that
+// lets the hold go: the next request sees the new level at once and can never
+// get the unit this one used. A handler that throws, or that sets a 4xx/5xx
+// status itself, gives the unit back and records nothing.
 
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
 import type { UsageHold } from '@nebulr-group/bridge-auth-core/server';
 import { catchError, concatMap, finalize, from, Observable, switchMap, throwError } from 'rxjs';
 
-import { REQUIRED_ENTITLEMENT_KEY, REQUIRED_QUOTA_KEY, SYNC_QUOTA_KEY, type QuotaMetadata, type QuotaTenant } from './quota.metadata';
+import { REQUIRED_ENTITLEMENT_KEY, REQUIRED_QUOTA_KEY, SYNC_QUOTA_KEY, type QuotaMetadata, type QuotaWorkspace } from './quota.metadata';
 import { BridgeQuotaService, type QuotaCount } from './quota.service';
 
 /** Requests already handled: the decorators may register this interceptor more than once. */
@@ -75,10 +77,17 @@ export class BridgeQuotaInterceptor implements NestInterceptor {
     const settle = async (held: UsageHold | null, ok: boolean): Promise<void> => {
       if (settled) return;
       settled = true;
-      if (held !== null) await (ok ? this.confirm(request, held, required?.current === undefined) : this.giveBack(held));
+      if (held !== null && !ok) await this.giveBack(held);
       if (!ok) return;
+      // A gauge: its count, taken now that the work is done, goes with the confirm. Counted from a report instead only
+      // when the confirm could not carry it.
+      let levelConfirmed = false;
+      if (held !== null) {
+        const gauge = required?.current ? await this.levelNow(request, required, context) : undefined;
+        levelConfirmed = await this.confirm(request, held, required?.current === undefined, gauge);
+      }
       const writes: Promise<void>[] = [];
-      if (required?.current) writes.push(this.quota.sync(request, required.metric, this.counter(required, context, request)!));
+      if (required?.current && !levelConfirmed) writes.push(this.quota.sync(request, required.metric, this.counter(required, context, request)!));
       if (sync && !(required?.current && required.metric === sync.metric)) {
         writes.push(this.quota.sync(request, sync.metric, this.counter(sync, context, request)!));
       }
@@ -109,12 +118,20 @@ export class BridgeQuotaInterceptor implements NestInterceptor {
    * instead, under a one-time id of the hold: the work is still counted, once,
    * and the next request at the limit is refused.
    */
-  private async confirm(request: object, held: UsageHold, counter: boolean): Promise<void> {
+  private async confirm(request: object, held: UsageHold, counter: boolean, gauge?: { level: number; countedAt: Date }): Promise<boolean> {
+    let withLevel = gauge !== undefined;
     for (let attempt = 1; attempt <= CONFIRM_ATTEMPTS; attempt++) {
       try {
-        await held.confirm();
-        return;
+        const answer: { level?: unknown } | void = await (withLevel ? held.confirm(gauge) : held.confirm());
+        // Bridge says it took the level only when it did: otherwise (a counter, an older Bridge) the level is reported as before.
+        return withLevel && typeof answer?.level === 'number';
       } catch (error) {
+        if (withLevel && this.isLevelRefused(error)) {
+          // A Bridge from before confirms carried a level: confirm as it takes it, and the level is reported as before.
+          withLevel = false;
+          attempt -= 1;
+          continue;
+        }
         if (this.isGone(error)) {
           this.logger.warn(`The unit held for "${held.metric}" was no longer held when the handler finished (after ${String(held.expiresInSeconds)} s); it is counted from a report instead.`);
           break;
@@ -125,6 +142,25 @@ export class BridgeQuotaInterceptor implements NestInterceptor {
       }
     }
     if (counter) await this.quota.countUnconfirmed(request, held);
+    return false;
+  }
+
+  /**
+   * A gauge's count now, and when it was counted: the time is taken first, so a count that started later always wins
+   * over this one at Bridge. Undefined when the count fails; the level is then reported from the batch, which says why.
+   */
+  private async levelNow(request: object, meta: QuotaMetadata, context: ExecutionContext): Promise<{ level: number; countedAt: Date } | undefined> {
+    const countedAt = new Date();
+    try {
+      return { level: await this.quota.countOf(meta.metric, this.counter(meta, context, request)!), countedAt };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Bridge refused the level a confirm carried (a Bridge that does not take one yet): never anything else. */
+  private isLevelRefused(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'field-not-writable';
   }
 
   /** The work did not happen: the unit goes back. Never fails the response. */
@@ -151,10 +187,10 @@ export class BridgeQuotaInterceptor implements NestInterceptor {
   private counter(meta: QuotaMetadata, context: ExecutionContext, request: object): QuotaCount | undefined {
     if (!meta.current) return undefined;
     const current = meta.current;
-    return () => current(this.quotaTenant(request), this.controller(context));
+    return () => current(this.quotaWorkspace(request), this.controller(context));
   }
 
-  private quotaTenant(request: object): QuotaTenant {
+  private quotaWorkspace(request: object): QuotaWorkspace {
     const actor = this.quota.actorFor(request);
     return { id: actor.workspaceId ?? '', userId: actor.personId ?? '', actor, request };
   }

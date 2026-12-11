@@ -10,7 +10,7 @@ The Bridge for NestJS backends: every request's access token checked against the
 npm i @nebulr-group/bridge-nestjs@alpha
 ```
 
-Node 20.19 or later, NestJS 10, 11 or 12.
+**Supported versions:** NestJS 10, 11 and 12, on Node 20.19 or later (peer ranges `@nestjs/common ^10.0.0 || ^11.0.0 || ^12.0.0`, `@nestjs/core ^10.0.0 || ^11.0.0 || ^12.0.0`; `engines.node >=20.19.0`). The oldest and newest are installed and booted from the packed package before every publish.
 
 ## Set up
 
@@ -28,7 +28,7 @@ export class AppModule {}
 | Setting | Environment | What it is |
 |---|---|---|
 | `issuer` | `BRIDGE_ISSUER` | Your app's issuer, the same one your frontend uses. Everything else (key set, revocation list, API addresses) is read from it. |
-| `appKey` | `BRIDGE_APP_KEY` | Your app's own key, for "count this" and the management client. Server only. |
+| `appKey` | `BRIDGE_APP_KEY` | Your app's own key. Token checks read the app's revocation list with it (Bridge serves it to the app's own key only), so the guard needs it; also "count this" and the management client. Required: the app refuses to start without it, rather than refuse every token. Server only. |
 | `webhookSecrets` | `BRIDGE_WEBHOOK_SECRETS` | Your webhook signing secret; two, comma-separated, while a rotation's overlap lasts. |
 
 With `guard: { global: true }` every route needs a valid credential unless it says `@Public()`.
@@ -62,9 +62,24 @@ The guard checks `Authorization: Bearer <token>` (a person's access token) or `x
 
 While Bridge cannot be checked the guard answers `503` with `Retry-After`, never yes. A refused credential gets `401` with `WWW-Authenticate`.
 
-`@AcceptAuth('jwt')` takes only a person's token; `@AcceptAuth('api_token')` only a key.
+`@AcceptAuth('jwt')` takes only a person's token; `@AcceptAuth('api_token')` only a key; `@AcceptAuth('any')`, the default, either (`'both'` is the older word for it). When both headers come, only the accepted one is read; on a route for either, the token decides.
 
-**A key is refused on a route no flag gates.** A request with `x-api-key` reaches a route only when `@RequireFlag` (or a rule's `featureFlag`) gates it and the flag is on for the key, so put the key's privilege in the flag's rule; or when you open the route on purpose with `@Public()`, an `ANONYMOUS` rule or `guard.defaultAccess: 'public'`. Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
+**Checking inside a handler: `require`.** `BridgeService.require(request, options)` is the same check as the guard, for code the guard does not cover or a second gate inside a handler. It takes a route rule's keys: `accept`, `featureFlag`, `public` (and `strict`). It returns the caller, or throws the refusal the guard would have answered (401, 403 `KEY_ROUTE_NOT_OPEN`, the feature refusal, 402/403 for a locked or inactive workspace, 503), which Nest answers as it is.
+
+```ts
+constructor(private readonly bridge: BridgeService) {}
+
+@Public()
+@Post('export')
+async export(@Req() request: Request) {
+  const caller = await this.bridge.require(request, { featureFlag: 'reports' });
+  …
+}
+```
+
+`require` is the one server sign-in check in every Bridge package (naming table D3); `BridgeService.verify(request)` stays the low-level credential check with no route rules. What the guard and `require` accept and refuse is the backend credentials reference every backend package meets, as rows: [`test/conformance/backend-credentials.ts`](test/conformance/backend-credentials.ts) (TBP-412).
+
+**A key is refused on a route no flag gates.** A request with `x-api-key` reaches a route only when `@RequireFlag` (or a rule's `featureFlag`) gates it and the flag is on for the key, so put the key's privilege in the flag's rule; or when you open the route on purpose with `@Public()`, a `public: true` rule or `guard.defaultAccess: 'public'`. Otherwise the answer is `403` with `code: 'KEY_ROUTE_NOT_OPEN'`. A person's request is not affected.
 
 ```ts
 @RequireFlag('reports')   // the flag's rule: the key's privilege
@@ -91,7 +106,7 @@ banner() { … }
 home(@Flag('home-hero', 'classic') hero: string) { … }
 ```
 
-For code with no request (a job, a startup task), `BridgeService.visitorFlags({ country: 'SE' })` gives the same results. What you pass are facts your server knows; never pass what the caller sent as a fact. An answer is kept for ten seconds per set of facts, so a busy public route does not ask Bridge each time. While Bridge cannot answer, every flag gives its fallback and the route is still served. Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.11.
+For code with no request (a job, a startup task), `BridgeService.flags.forVisitor({ country: 'SE' })` gives the same results. What you pass are facts your server knows; never pass what the caller sent as a fact. An answer is kept for ten seconds per set of facts, so a busy public route does not ask Bridge each time. While Bridge cannot answer, every flag gives its fallback and the route is still served. Needs the `@nebulr-group/bridge-auth-core` alpha that follows 1.0.0-alpha.11.
 
 ## Every gate is a flag
 
@@ -112,7 +127,7 @@ A refusal says why:
 | 402 | `FEATURE_NOT_IN_PLAN` | A plan feature keeps the flag off: an upgrade would turn it on. `feature` names it, `fix` is your `manageRoute`. |
 | 403 | `FEATURE_OFF` | Anything else. |
 
-Flags are worked out by Bridge for the caller: the person whose token came with the request, or the key. A key passes a gate when the flag's rule matches the key's privileges, and gets `403 FEATURE_OFF` when it does not. `@Flags()` gives the whole set; `BridgeService.flags(request)` the same outside a decorator.
+Flags are worked out by Bridge for the caller: the person whose token came with the request, or the key. A key passes a gate when the flag's rule matches the key's privileges, and gets `403 FEATURE_OFF` when it does not. `@Flags()` gives the whole set; `BridgeService.flags.forRequest(request)` the same outside a decorator.
 
 Route rules do the same from one list:
 
@@ -120,16 +135,16 @@ Route rules do the same from one list:
 guard: {
   global: true,
   rules: [
-    { path: '/webhooks/**', privilege: 'ANONYMOUS' },
-    { path: '/beta/**', privilege: 'AUTHENTICATED', featureFlag: 'beta' },
-    { path: '/reports/*', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
-    { graphqlField: 'Query.catalog', privilege: 'ANONYMOUS' },
-    { graphqlField: 'Mutation.deleteNote', privilege: 'AUTHENTICATED', featureFlag: 'notes-delete' },
+    { match: '/webhooks/**', public: true },
+    { match: '/beta/**', featureFlag: 'beta' },
+    { match: '/reports/*', featureFlag: 'reports' },
+    { graphqlField: 'Query.catalog', public: true },
+    { graphqlField: 'Mutation.deleteNote', featureFlag: 'notes-delete' },
   ],
 }
 ```
 
-A `path` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`.
+A `match` rule is matched against the route the router picked for the request, as you declared it (`/reports/:id`, with any global prefix), ignoring case and a trailing slash. The URL the client sent never decides, so `/BETA`, `/beta/` or `/%62eta` cannot get past a `/beta` rule. `*` is one segment and `**` any number, so `/reports/*` covers `@Get('reports/:id')`. A rule's `method` (`{ match: '/reports/*', method: 'GET', featureFlag: 'reports' }`) ignores case, and `GET` covers `HEAD` too, since the router runs the GET handler for a HEAD request.
 
 A GraphQL call is matched by `graphqlField` rules only, on the resolver it runs: `Type.field` from your schema. Each field a document asks for is checked on its own, so the operation's name, which the client chooses, cannot open or skip a gate. `@Public()` and `@RequireFlag()` on a resolver work as on a controller.
 
@@ -164,15 +179,40 @@ remove() { … }
 @Post('reports/export')
 @RequireQuota('exports')
 export() { … }
-
-@RequireEntitlement('analytics')
-@Get('analytics')
-analytics() { … }
 ```
 
-`@RequireQuota` holds one unit of the plan's limit before the handler runs, counts it when the handler answers 2xx and gives it back when it fails, so two requests never get the last unit. At the limit the answer is `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`, `fix`); a workspace locked for payment gets `402 BILLING_GATE_ENGAGED`; if Bridge cannot answer, `503 QUOTA_UNAVAILABLE`. With `current` (a gauge: tickets, projects) the gauge is set to your count after a 2xx; without it (a counter: exports, calls) the held unit is the count, and every request holds its own. `@SyncQuota` sets a gauge after a delete. A `metered` limit never refuses; the overage is billed. Needs `appKey`.
+`@RequireQuota` holds one unit of the plan's limit before the handler runs, counts it when the handler answers 2xx and gives it back when it fails, so two requests never get the last unit. At the limit the answer is `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`, `fix`); a workspace locked for payment gets `402 BILLING_GATE_ENGAGED`; if the limit cannot be checked, `503 QUOTA_UNAVAILABLE`, whose `reason` and message say why and how to fix it (`missing_privilege`: the app key lacks `billing.usage:write`; `key_refused`: the key is expired, revoked or unknown; `unreachable`: Bridge did not answer; `refused`, `misconfigured`). With `current` (a gauge: tickets, projects) the gauge is set to your count after a 2xx; without it (a counter: exports, calls) the held unit is the count, and every request holds its own. `@SyncQuota` sets a gauge after a delete. A `metered` limit never refuses; the overage is billed. Needs `appKey`.
 
-`@RequireEntitlement(key)` refuses with `403 ENTITLEMENT_REQUIRED` unless the plan includes the feature; it asks the flag `bridge:billing.entitlement.<key>`. `BridgeQuotaService` does the same as plain calls: `hold`, `check`, `assertQuota`, `record`, `sync`, `assertEntitlement`.
+`BridgeQuotaService` does the same as plain calls: `hold`, `check`, `assertQuota`, `record`, `sync`.
+
+A plan feature (a yes/no the plan sells) is a flag like every other gate: rule it `bridge:billing.entitlement.<key> eq true` and put `@RequireFlag` on the handler; a workspace without it gets `402 FEATURE_NOT_IN_PLAN`.
+
+### Exceptions: a direct plan-feature check
+
+Only when the developer explicitly asks for no flag: `@RequireEntitlement('analytics')` on a handler or controller (or `BridgeQuotaService.assertEntitlement(req, key)`) refuses with `403 ENTITLEMENT_REQUIRED` unless the plan includes the feature. It asks the flag `bridge:billing.entitlement.<key>`, so it never reads the plan itself.
+
+## A scheduled job: one workspace, no request
+
+A job or an admin task that serves many workspaces has no request to read from. `BridgeService` reads one workspace's flags and limits with the app key:
+
+```ts
+@Injectable()
+export class NightlyExports {
+  constructor(private readonly bridge: BridgeService) {}
+
+  @Cron('0 2 * * *')
+  async run() {
+    for (const workspaceId of await this.workspaces.ids()) {
+      const flags = await this.bridge.flags.forWorkspace(workspaceId);
+      if (!flags.enabled('export-csv')) continue;
+      const seats = await this.bridge.quota('seats', { workspace: workspaceId });
+      if (seats !== null && seats.used >= seats.limit) await this.remindToUpgrade(workspaceId);
+    }
+  }
+}
+```
+
+The results are the app key's: rules on the workspace's plan and on the key's privileges apply, and rules on a person (a role, a user, an email, a percentage by user) never match. Bridge decides which workspaces the key reaches; a workspace of another app is refused, and the refusal is thrown. While Bridge cannot answer, every flag gives its fallback and `quota` throws. Each answer is kept per workspace for 30 seconds (`workspaceReadsTtlMs` in `BridgeModule.forRoot`; 0 asks every time), so a change in the dashboard shows after that at the latest. Needs `appKey`.
 
 ## Management client
 
@@ -228,15 +268,15 @@ receive(@WebhookEvent() event: BridgeWebhookEvent) {
 | `@CurrentUser()`, `@CurrentTenant()`, `BridgeUser`, `BridgeTenant` | `@CurrentActor()` (`personId`, `workspaceId`, …) |
 | `@RequirePrivilege()`, `tokenPrivilege` in a rule | A flag whose rule names the privilege, with `@RequireFlag` |
 | `@RequireFeatureFlag(...)` | Unchanged; `@RequireFlag` is the same decorator |
-| `RouteRule.privilege`, `guard.global`, `guard.defaultAccess`, `@Public()`, `@AcceptAuth()` | Unchanged for a person's request. A key is refused on a route with no flag gate unless the route is open (`@Public()`) |
+| `RouteRule.privilege` (now `public: true`, or no `public`), `guard.global`, `guard.defaultAccess`, `@Public()`, `@AcceptAuth()` | Unchanged for a person's request. A key is refused on a route with no flag gate unless the route is open (`@Public()`) |
 | A rule's `graphqlOperation` | `graphqlField: 'Query.field'`, or a decorator on the resolver. The module refuses to start with `graphqlOperation` |
-| A rule's `path` matched against the URL | Matched against the declared route: write it as declared (`/users/*` or `/users/:id`), not as a concrete URL |
+| A rule's `path` (now `match`) matched against the URL | Matched against the declared route: write it as declared (`/users/*` or `/users/:id`), not as a concrete URL |
 | `@RequireQuota`, `@SyncQuota`, `@RequireEntitlement`, `BridgeQuotaService` | Unchanged. `current` gets `{ id, userId, actor, request }` (no `scope`), and `@RequireEntitlement` asks the flag `bridge:billing.entitlement.<key>` |
 | `FeatureForbiddenException` with `FEATURE_NOT_PERMITTED` | `FEATURE_OFF` (402 `FEATURE_NOT_IN_PLAN` is unchanged) |
 | `JwksService`, `TokenVerificationError`, `ApiTokenClaims` | `BridgeService.verify(request)`, `BridgeError` |
 | `BridgeService.fromJwt(jwt)`, `TenantScope` | `BridgeService` for the caller; `BridgeManagementService` for workspaces, members, billing |
 | `BridgeHttpService` | `BridgeManagementService` |
-| `@nebulr-group/bridge-nestjs/flags`, `BridgeFlagsModule`, `BridgeFlagsService` | `@RequireFlag`, `@Flag`, `@Flags`, `BridgeService.flags()`. For a caller who is not signed in: public flags, on `@Public()` routes and with `BridgeService.visitorFlags()`. Flags are evaluated by Bridge, not in your process |
+| `@nebulr-group/bridge-nestjs/flags`, `BridgeFlagsModule`, `BridgeFlagsService` | `@RequireFlag`, `@Flag`, `@Flags`, `BridgeService.flags.forRequest()`. For a caller who is not signed in: public flags, on `@Public()` routes and with `BridgeService.flags.forVisitor()`. Flags are evaluated by Bridge, not in your process |
 
 ## Licence
 

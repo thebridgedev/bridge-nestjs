@@ -33,8 +33,10 @@ import {
 
 import { BridgeService } from '../bridge.service';
 import { billingLockedFrom } from './billing-locked';
+import { quotaUnavailableReason } from './quota-unavailable';
 
 export { BillingLockedException, type BillingLockedBody } from './billing-locked';
+import { deprecated } from '../deprecated';
 import { BRIDGE_DEFAULTS, BRIDGE_OPTIONS, BRIDGE_SERVER, type BridgeModuleOptions } from '../options';
 
 /** Body of the 402 a request at its plan limit is refused with. */
@@ -144,8 +146,14 @@ export class BridgeQuotaService {
     return actor;
   }
 
-  /** The verified workspace id of this request's caller ('' when there is none). */
+  /** @deprecated Use `workspaceIdFor(req)`: the same id ("workspace", never "tenant": naming table D5). Still works. */
   tenantIdFor(req: unknown): string {
+    deprecated('BridgeQuotaService.tenantIdFor()', 'BridgeQuotaService.workspaceIdFor()');
+    return this.workspaceIdFor(req);
+  }
+
+  /** The verified workspace id of this request's caller ('' when there is none). */
+  workspaceIdFor(req: unknown): string {
     const actor = typeof req === 'object' && req !== null ? this.bridge.actorOf(req) : null;
     return actor?.workspaceId ?? '';
   }
@@ -191,7 +199,9 @@ export class BridgeQuotaService {
    *
    * Refuses with 402 `QUOTA_EXCEEDED` when a `hard` limit has nothing left, with
    * 402 `BILLING_GATE_ENGAGED` when the workspace is locked for payment, and
-   * with 503 `QUOTA_UNAVAILABLE` when Bridge cannot say (fail closed).
+   * with 503 `QUOTA_UNAVAILABLE` when Bridge cannot say (fail closed); its
+   * `reason` and message say why (`missing_privilege`, `key_refused`,
+   * `refused`, `unreachable`, `misconfigured`) and how to fix it.
    */
   async hold(req: unknown, metric: string, opts: QuotaHoldOptions = {}): Promise<UsageHold> {
     const actor = this.actorFor(req);
@@ -209,7 +219,7 @@ export class BridgeQuotaService {
       }
       const locked = billingLockedFrom(error, this.manageRoute);
       if (locked !== null) throw locked;
-      throw this.unavailable(metric, error);
+      throw this.unavailable(metric, error, 'count');
     }
   }
 
@@ -232,7 +242,10 @@ export class BridgeQuotaService {
     }
     try {
       if (opts.current !== undefined) {
-        this.server.usage.set(actor, metric, await this.count(opts.current, metric));
+        // The time is taken before counting: Bridge keeps the level counted last, so this count, read before another
+        // request's create and sent after it, never puts the gauge below what exists.
+        const countedAt = new Date();
+        this.server.usage.set(actor, metric, await this.count(opts.current, metric), { countedAt });
         return;
       }
       const key = opts.idempotencyKey !== undefined ? this.idempotencyKeyFor(req, metric, opts.idempotencyKey) : undefined;
@@ -307,19 +320,32 @@ export class BridgeQuotaService {
    * the same workspace for the same metric still maps to one.
    */
   idempotencyKeyFor(req: unknown, metric: string, clientKey: string): string {
-    const digest = createHash('sha256').update(`${this.tenantIdFor(req)}\u0000${metric}\u0000${clientKey}`).digest('hex');
+    const digest = createHash('sha256').update(`${this.workspaceIdFor(req)}\u0000${metric}\u0000${clientKey}`).digest('hex');
     return `idem-${digest}`;
   }
 
 
-  private unavailable(metric: string, error: unknown): ServiceUnavailableException {
-    this.logger.warn(`Quota could not be read, refusing (fail-closed) for "${metric}": ${error instanceof Error ? error.message : String(error)}`);
+  /*
+   * The 503 for a limit that could not be checked (fail closed: nothing goes
+   * through uncounted). The status and code stay QUOTA_UNAVAILABLE whatever
+   * the cause; `reason` and the message say which cause it was and how to
+   * fix it, and the log line says the same for the developer.
+   */
+  private unavailable(metric: string, error: unknown, action: 'count' | 'check' = 'check'): ServiceUnavailableException {
+    const why = quotaUnavailableReason(metric, error, action);
+    this.logger.warn(`Quota for "${metric}" refused (fail-closed): ${why.message}${why.detail === undefined ? '' : ` (Bridge said: ${why.detail})`}`);
     return new ServiceUnavailableException({
       statusCode: 503,
       code: 'QUOTA_UNAVAILABLE',
-      message: `The '${metric}' quota could not be checked. Try again.`,
+      reason: why.reason,
+      message: why.message,
       metric,
     });
+  }
+
+  /** A gauge's count from `current`: a whole number of 0 or more, or it throws saying what came back. */
+  countOf(metric: string, current: QuotaCount): Promise<number> {
+    return this.count(current, metric);
   }
 
   private async count(current: QuotaCount, metric: string): Promise<number> {

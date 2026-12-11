@@ -8,7 +8,7 @@ export const SYNC_QUOTA_KEY = 'bridge:syncQuota';
 export const REQUIRED_ENTITLEMENT_KEY = 'bridge:requiredEntitlement';
 
 /** The workspace a `current` count is asked about. From the verified token only. */
-export interface QuotaTenant {
+export interface QuotaWorkspace {
   /** Verified workspace id. */
   id: string;
   /** Verified person id ('' for a key). */
@@ -26,7 +26,10 @@ export interface QuotaTenant {
  *
  *   current: (t, self: TicketsController) => self.tickets.countFor(t.id)
  */
-export type QuotaCounter<C = any> = (tenant: QuotaTenant, controller: C) => number | Promise<number>;
+/** @deprecated The old name of `QuotaWorkspace` ("workspace", never "tenant": naming table D5). */
+export type QuotaTenant = QuotaWorkspace;
+
+export type QuotaCounter<C = any> = (workspace: QuotaWorkspace, controller: C) => number | Promise<number>;
 
 export interface RequireQuotaOptions<C = any> {
   /**

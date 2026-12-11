@@ -13,7 +13,7 @@ export {
 } from './options';
 
 // Checking who calls.
-export { BridgeService } from './bridge.service';
+export { BridgeService, type BridgeFlagReads, type RequireOptions } from './bridge.service';
 export { BridgeAuthGuard } from './guards/bridge-auth.guard';
 export { bridgeStateOf, type BridgeRequestState } from './request-context';
 

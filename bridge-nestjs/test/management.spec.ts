@@ -1,4 +1,5 @@
 import { BridgeConflictError, BridgeError, createBridgeManagement } from '../src';
+import { VERSION } from '../src/version';
 
 const endpoints = {
   accounts: 'https://bridge.example.test/v2/accounts',
@@ -6,7 +7,7 @@ const endpoints = {
   flags: 'https://bridge.example.test/v2/flags',
   sessions: 'https://bridge.example.test/v2/identity-access/sessions',
 };
-const server = { ready: Promise.resolve(), metadata: () => ({ endpoints }) as never };
+const server = { ready: Promise.resolve(), metadata: () => ({ issuer: 'https://bridge.example.test/identity-access/apps/app-acme', endpoints }) as never };
 
 function recorder(status = 200, body: unknown = { ok: true }, headers: Record<string, string> = {}) {
   const calls: { url: string; method: string; headers: Record<string, string>; body: unknown }[] = [];
@@ -29,6 +30,24 @@ function script(...answers: [number, unknown, Record<string, string>?][]) {
 }
 
 describe('management client', () => {
+  it('names bridge-nestjs, then auth-core, in Bridge-Client on every call to Bridge, with any credential (TBP-1288)', async () => {
+    const { calls, fetch } = recorder();
+    const management = createBridgeManagement({ server, appKey: 'k', fetch });
+    await management.workspaces.list();
+    await management.withKey('workspace-key').workspace.members.list();
+    await management.forCaller({ headers: { authorization: 'Bearer person-token' } }).keys.list();
+    expect(calls).toHaveLength(3);
+    for (const call of calls) expect(call.headers['Bridge-Client']).toMatch(new RegExp(`^bridge-nestjs/${VERSION.replace(/\./g, '\\.')} auth-core/1\\.0\\.0-alpha\\.\\d+$`));
+  });
+
+  it('never names packages to an address on another origin', async () => {
+    const { calls, fetch } = recorder();
+    const elsewhere = { ready: Promise.resolve(), metadata: () => ({ issuer: 'https://bridge.example.test/identity-access/apps/app-acme', endpoints: { ...endpoints, flags: 'https://elsewhere.test/v2/flags' } }) as never };
+    await createBridgeManagement({ server: elsewhere, appKey: 'k', fetch }).flags.list();
+    expect(calls[0]?.url.startsWith('https://elsewhere.test/')).toBe(true);
+    expect(calls[0]?.headers['Bridge-Client']).toBeUndefined();
+  });
+
   it('calls each route with the app key and names the workspace', async () => {
     const { calls, fetch } = recorder();
     const management = createBridgeManagement({ server, appKey: 'k', fetch });

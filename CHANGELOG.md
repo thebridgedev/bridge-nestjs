@@ -1,5 +1,101 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.0.0-alpha.13] - 2026-12-11
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.36 (was 1.0.0-alpha.35).
+
+### Fixed
+
+- **A workspace key keeps working after its workspace or the app changes plan (TBP-1321, from auth-core).** After a plan change, the guard and `BridgeService.require` refused that workspace's keys for good with `401 revoked` ("Access to the workspace changed; a new credential is needed."), while Bridge accepted the same key. auth-core 1.0.0-alpha.36 no longer applies billing cutoffs to a key Bridge checks live. A revoked key, a personal key whose maker lost access, and every key of a suspended or deleted workspace are still refused; a person's token is still refused after a plan change until it is renewed. No change in this package's code or in the 31 backend-credentials rows.
+
+## [1.0.0-alpha.12] - 2026-12-11
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.35 (was 1.0.0-alpha.34).
+
+### Fixed
+
+- **A GET rule covers HEAD (TBP-1288, security).** The router runs a GET handler for a HEAD request too, but a route rule's `method` was compared exactly, so a rule such as `{ match: '/reports', method: 'GET', featureFlag: 'reports' }` did not match a HEAD request: the handler ran without the rule's flag gate (and, with `defaultAccess: 'public'`, without a credential). The answer had no body, but the handler's work was done. A `GET` rule now covers `HEAD` as well; a `HEAD` rule still covers only `HEAD`, and a rule's method ignores case and blanks. A `public: true` GET rule opens HEAD too, which runs the same handler. Rules without `method`, decorators (`@RequireFlag`, `@Public()`) and path matching are unchanged; tests cover case, trailing and repeated slashes and escapes with GET and HEAD.
+
+### Changed
+
+- **The module refuses to start without the app key (TBP-1288).** Since auth-core 1.0.0-alpha.34 every token check needs the app key (Bridge serves the app's revocation list to its own key only), so a module started without one answered every request with a credential `401` (`misconfigured`). Now `BridgeModule.forRoot` and `forRootAsync` throw when the app starts and `appKey` (or `BRIDGE_APP_KEY`) is missing or blank, with a message that says how to pass it. Building (`nest build`) is not affected; only starting the app. As bridge-svelte 1.0.0-alpha.43 does. The boot test from the packed package now passes a key and checks that the app refuses to start without one.
+- **The management client names its packages (TBP-1288).** `BridgeManagementService` (and `createBridgeManagement` from this package) now sends `Bridge-Client: bridge-nestjs/<version> auth-core/<version>` on every call to Bridge's origin, with the app key, a workspace key or the person's token, through auth-core's `bridgeClientFetch`. Never to another origin. Information only.
+
+## [1.0.0-alpha.11] - 2026-12-10
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.34 (was 1.0.0-alpha.25).
+
+### Changed
+
+- **Package versions come with each request (TBP-1257).** auth-core names `bridge-nestjs` (then auth-core) in the `Bridge-Client` header on every request to Bridge with the app key; Bridge removed the separate packages report, and the test issuer no longer lists it. Takes effect with auth-core 1.0.0-alpha.34, which this release depends on.
+- **The guard needs `appKey`** once on that auth-core: Bridge serves an app's revocation list to its own key only, so without the key every token is refused (`misconfigured`). The README says so.
+
+## [1.0.0-alpha.10] - 2026-12-08
+
+### Added
+
+- **`BridgeService.require(request, options)`, the one server sign-in check (naming table D3).** The guard's own decision, as a call: `accept` (`jwt`, `api_token`, `any`), `featureFlag` and `public`, the keys of a route rule, plus `strict`. Returns the caller (null only with `public: true` and no credential that checks out) or throws the refusal the guard answers. The guard now makes its decision through the same code; nothing it answers changed. Type `RequireOptions`.
+- **`@AcceptAuth('any')`**, the naming table's word for either credential; `'both'` still works the same.
+- **The backend credentials reference is complete (TBP-412):** 31 rows in `test/conformance/backend-credentials.ts`, met by the guard and by `require`, for every backend port to run.
+
+## [1.0.0-alpha.9] - 2026-12-08
+
+Still on `@nebulr-group/bridge-auth-core` 1.0.0-alpha.25.
+
+### Fixed
+
+- **No test files in the package.** alpha.8 shipped `dist/docs-currency.spec.js`; spec files now stay out of `dist`.
+- **Tested on NestJS 10, 11 and 12 (TBP-1188).** The unit suite runs on each supported major, in CI's version matrix too. Nothing in the package changed for it.
+
+### Changed
+
+- **A limit that could not be checked says why (TBP-1207).** `@RequireQuota` and `BridgeQuotaService` still refuse with `503 QUOTA_UNAVAILABLE` whatever the cause, and nothing goes through uncounted. The body now has a `reason` (`missing_privilege`, `key_refused`, `refused`, `unreachable` or `misconfigured`) and a message that says what to fix, such as "Bridge refused to count 'qr.codes': the app key lacks billing.usage:write. Create a key with that privilege (bridge key create --name <name> --privilege billing.usage:write, or on the dashboard's Keys page) and use it as the app key." The log line says the same, with what Bridge said. Nothing that was in the body is gone; Bridge's own words and other errors stay in the log only.
+
+## [1.0.0-alpha.8] - 2026-12-07
+
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.25, which it installs. Catches up with auth-core 1.0.0-alpha.19 to alpha.25, and takes the names the naming table settled (TBP-840, owner 7 Dec 2026). Nothing breaks: every old name still works the same and logs once that it is deprecated; it goes in the next major version.
+
+### Added
+
+- **One workspace's flags and limits, with no request (TBP-339).** For a scheduled job or an admin task: `BridgeService.flags.forWorkspace(workspaceId, hints?)` and `BridgeService.quota(metric, { workspace })`, read with the app key. Rules on a person never match; Bridge's refusal is thrown; while Bridge cannot answer every flag gives its fallback and `quota` throws. Kept per workspace for `workspaceReadsTtlMs` (30 seconds).
+- **The backend shows in the app's command center.** With the app key, the module tells Bridge once at start that this backend runs bridge-nestjs and which version, so the command center lists it without anyone signing in (auth-core, which comes with it, is not listed beside it). (TBP-1048) Nothing waits for it; a failure is logged with `debug` and never stops the start.
+- **The server's flag reads are named as auth-core's (naming table D2).** `BridgeService.flags` now holds `forRequest(request, hints?)`, `forVisitor(hints?)` and `forWorkspace(workspaceId, hints?)`, as `createBridgeServer(...).flags` does. Type `BridgeFlagReads`.
+- **Route rules take bridge-svelte's keys (naming table D1).** `match` names the route (as `path` did) and `public: true` opens it to everyone (as `privilege: 'ANONYMOUS'` did); a rule without `public` needs a valid credential (as `'AUTHENTICATED'`). `method` and `graphqlField` stay an API's own. A rule whose old and new keys disagree stops the start with an error.
+- **"workspace", never "tenant" (naming table D5).** `QuotaWorkspace` is the type a `current` count gets; `BridgeQuotaService.workspaceIdFor(req)` gives the caller's workspace id.
+
+### Deprecated
+
+Each still works exactly as before and logs one warning per process naming the new name; all go in the next major version.
+
+- `BridgeService.flags(request, hints?)` called as a function: use `flags.forRequest(request, hints?)`.
+- `BridgeService.visitorFlags(hints?)`: use `flags.forVisitor(hints?)`.
+- A route rule's `path`: use `match`. A route rule's `privilege` and the type `RoutePrivilege`: use `public: true` for `'ANONYMOUS'`, or no `public` for `'AUTHENTICATED'`.
+- The type `QuotaTenant`: use `QuotaWorkspace`. `BridgeQuotaService.tenantIdFor(req)`: use `workspaceIdFor(req)`.
+
+### Changed
+
+- **On auth-core 1.0.0-alpha.25.** What comes with it for a backend: the revocation list is fetched every 5 seconds while tokens are being checked and once a minute while none are (was every 2 seconds, always), so an idle server asks Bridge 4 times a minute instead of 120, and a check still never answers from a copy more than 10 seconds old (TBP-1025); every call to Bridge for flags and usage gives up after 10 seconds, so a person's write answers 503 in time instead of hanging while Bridge does not answer (TBP-1041; a new row of the backend credentials reference, TBP-412, and a test against the real auth-core); auth-core is no longer listed beside bridge-nestjs in the command center (TBP-1047).
+- **The option docs give auth-core's defaults.** `revocationIntervalMs` is 5000 (it said 2000) and `strictLagMs` 90000 (it said 30000); the values themselves come from auth-core and did not change in this release apart from the interval above.
+
+## [1.0.0-alpha.7] - 2026-11-30
+
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.18 (a hold's `confirm({ level })`); it does not build on an older one.
+
+### Fixed
+
+- **`@RequireQuota` with `current` holds in a burst.** Requests close together could all get the last unit of a gauge limit: the unit was let go at the confirm while the new count waited in the batch, so the next request saw the old level. The count is now taken after the handler and sent with the confirm, and Bridge sets the level in the same step that lets the hold go; exactly the plan's number of requests succeed and the rest get `402 QUOTA_EXCEEDED`. With a Bridge that does not take a level yet, the confirm is sent as before and the level reported from the batch. A counter (`@RequireQuota` without `current`) was already counted at the confirm; its burst is now tested too.
+- **After a delete, a gauge never reads lower than what exists.** `@SyncQuota` (and `BridgeQuotaService.record` / `sync` with `current`) take the time before counting and send it with the level, so a delete whose count was read before another request's create, and reported after it, no longer replaces the create's newer level; before, for a moment the limit read one too low and two creates at once could both get in.
+
+## [1.0.0-alpha.6] - 2026-11-30
+
+Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.17.
+
+### Changed
+
+- **On auth-core 1.0.0-alpha.17.** The plugin now installs the auth-core alpha that carries the sign-in methods, login security, login polish and profile work (M42, M43, M45, TBP-835). Docs follow the 1.0 command tree and privilege names; no change to the plugin's own API.
+
 ## [1.0.0-alpha.5] - Unreleased
 
 Needs `@nebulr-group/bridge-auth-core` 1.0.0-alpha.14.

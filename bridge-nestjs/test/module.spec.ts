@@ -98,7 +98,7 @@ describe('BridgeModule against a signing issuer', () => {
 
     it('keeps an AUTHENTICATED rule under defaultAccess public whatever the URL looks like', async () => {
       await app.close();
-      app = await startApp(issuer, { guard: { global: true, defaultAccess: 'public', rules: [{ path: '/beta', privilege: 'AUTHENTICATED', featureFlag: 'beta' }] } });
+      app = await startApp(issuer, { guard: { global: true, defaultAccess: 'public', rules: [{ match: '/beta', featureFlag: 'beta' }] } });
       for (const path of ['/beta', ...variants]) {
         const status = (await get(path)).status;
         expect({ path, status }).toEqual({ path, status: status === 404 ? 404 : 401 });

@@ -234,9 +234,9 @@ describe('a gate that is off', () => {
 describe('rules and defaultAccess decide whether a route is open to a key', () => {
   const rules: BridgeModuleOptions['guard'] = {
     rules: [
-      { path: '/by-rule-gated', privilege: 'AUTHENTICATED', featureFlag: 'exports' },
-      { path: '/by-rule-open', privilege: 'ANONYMOUS' },
-      { path: '/by-rule-authenticated', privilege: 'AUTHENTICATED' },
+      { match: '/by-rule-gated', featureFlag: 'exports' },
+      { match: '/by-rule-open', public: true },
+      { match: '/by-rule-authenticated' },
     ],
   };
   let app: INestApplication;

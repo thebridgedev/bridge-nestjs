@@ -16,10 +16,10 @@ class CatalogResolver {
 }
 
 const RULES: RouteRule[] = [
-  { graphqlField: 'Query.catalog', privilege: 'ANONYMOUS' },
-  { graphqlField: 'Query.reports', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
+  { graphqlField: 'Query.catalog', public: true },
+  { graphqlField: 'Query.reports', featureFlag: 'reports' },
   // A path rule never reaches a resolver: GraphQL calls all share one URL.
-  { path: '/graphql', privilege: 'ANONYMOUS' },
+  { match: '/graphql', public: true },
 ];
 
 describe('GraphQL rules match the resolver, never the operation name', () => {
@@ -97,7 +97,7 @@ describe('GraphQL rules match the resolver, never the operation name', () => {
   });
 
   it('refuses to start with an operation-name rule or a field that is not Type.field', async () => {
-    await expect(startApp(issuer, { guard: { global: true, rules: [{ graphqlOperation: 'PublicCatalog', privilege: 'ANONYMOUS' } as RouteRule] } })).rejects.toThrow(/graphqlOperation/);
-    await expect(startApp(issuer, { guard: { global: true, rules: [{ graphqlField: 'catalog', privilege: 'ANONYMOUS' }] } })).rejects.toThrow(/Type\.field/);
+    await expect(startApp(issuer, { guard: { global: true, rules: [{ graphqlOperation: 'PublicCatalog', public: true } as RouteRule] } })).rejects.toThrow(/graphqlOperation/);
+    await expect(startApp(issuer, { guard: { global: true, rules: [{ graphqlField: 'catalog', public: true }] } })).rejects.toThrow(/Type\.field/);
   });
 });

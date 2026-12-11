@@ -27,8 +27,8 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
         global: true,
         defaultAccess: 'protected',
         rules: [
-          { path: '/health', privilege: 'ANONYMOUS' },
-          { path: '/webhooks/*', privilege: 'ANONYMOUS' },
+          { match: '/health', public: true },
+          { match: '/webhooks/*', public: true },
         ],
       },
     }),
@@ -92,7 +92,7 @@ export class ItemsController {
 ## What the guard checks, in order
 
 1. **`@Public()` decorator**: if present, the route is allowed immediately, no matter what else is configured.
-2. **Route rule with `privilege: 'ANONYMOUS'`**: same effect as `@Public()`, but centrally configured (see below).
+2. **Route rule with `public: true`**: same effect as `@Public()`, but centrally configured (see below).
 3. **No matching rule + `defaultAccess: 'public'`**: allowed.
 4. **Credential verification**: a user JWT on `Authorization: Bearer` is verified locally against Bridge's JWKS keyset; an API token on `x-api-key` is verified by introspection (a POST to the Bridge, which checks the token's signature and backing record). At least one valid credential is required past this point, or the request gets a `401`.
 5. **`@RequirePrivilege()`**: enforced against the API token's privileges, when an API token is present.
@@ -103,7 +103,7 @@ export class ItemsController {
 
 ## Centralized route rules
 
-Instead of decorating every controller, list rules once in `guard.rules`. Each rule matches either a REST path (wildcard `*` supported) or a GraphQL operation name:
+Instead of decorating every controller, list rules once in `guard.rules`. Each rule matches either a REST route (`match`, wildcard `*` supported) or a GraphQL resolver (`graphqlField`):
 
 ```typescript
 BridgeModule.forRoot({
@@ -112,12 +112,12 @@ BridgeModule.forRoot({
     global: true,
     defaultAccess: 'protected',
     rules: [
-      { path: '/health', privilege: 'ANONYMOUS' },
-      { path: '/api/status', privilege: 'AUTHENTICATED' },
-      { path: '/users/*', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
-      { path: '/account/subscription/*', privilege: 'AUTHENTICATED', featureFlag: 'manage-billing' },
-      { graphqlOperation: 'listUsers', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
-      { graphqlOperation: 'deleteUser', privilege: 'AUTHENTICATED', featureFlag: 'manage-users' },
+      { match: '/health', public: true },
+      { match: '/api/status' },
+      { match: '/users/*', featureFlag: 'manage-users' },
+      { match: '/account/subscription/*', featureFlag: 'manage-billing' },
+      { graphqlField: 'Query.listUsers', featureFlag: 'manage-users' },
+      { graphqlField: 'Mutation.deleteUser', featureFlag: 'manage-users' },
     ],
   },
 })
@@ -125,11 +125,12 @@ BridgeModule.forRoot({
 
 | Rule field | Type | Description |
 |---|---|---|
-| `path` | `string` | REST URL wildcard pattern, e.g. `/account/subscription/**`. Matched against the request path only (not method). |
-| `graphqlOperation` | `string` | GraphQL operation name, case-sensitive camelCase, e.g. `listUsers`. |
-| `privilege` | `'ANONYMOUS' \| 'AUTHENTICATED'` (required) | Whether the route needs a signed-in caller. |
+| `match` | `string` | An HTTP route as declared, e.g. `/account/subscription/**`: `*` one segment, `**` any number. |
+| `method` | `string` | Limit a `match` rule to one HTTP method. |
+| `graphqlField` | `string` | A GraphQL resolver as `Type.field`, e.g. `Query.listUsers`. |
+| `public` | `boolean` | Open to everyone, as `@Public()`. Without it the route needs a valid credential. |
 | `featureFlag` | `string \| { any } \| { all }` | The flag that decides who gets the route; its rule says why (e.g. `privileges contains "users:write"`). |
 
-Rules are matched in order; the first match wins. GraphQL requests are matched only against `graphqlOperation` rules, REST requests only against `path` rules; provide the field that applies.
+Rules are matched in order; the first match wins. GraphQL requests are matched only against `graphqlField` rules, REST requests only against `match` rules; provide the field that applies. The keys are bridge-svelte's where they mean the same (`match`, `public`, `featureFlag`). The older `path` (the same as `match`) and `privilege` (`'ANONYMOUS'` is `public: true`, `'AUTHENTICATED'` is a rule without `public`) still work, log once that they are deprecated, and go in the next major version.
 
-**Who gets a route is a flag**, set as `featureFlag` here or `@RequireFeatureFlag()` on the handler. A rule that still carries a privilege key or the removed `plans` / `entitlement` / `role` options stops the app at startup with an error naming the flag setup to use. See [Configuration](/auth/config/) for the full `RouteRule` / `GuardConfig` reference.
+**Who gets a route is a flag**, set as `featureFlag` here or `@RequireFlag()` on the handler. See [Configuration](/auth/config/) for the full `RouteRule` / `GuardConfig` reference.
