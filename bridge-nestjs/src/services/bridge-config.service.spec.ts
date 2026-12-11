@@ -240,6 +240,49 @@ describe('BridgeConfigService', () => {
     });
   });
 
+  describe('path spellings the router serves (TBP-1300)', () => {
+    const rules = [
+      { path: '/reports', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
+      { path: '/admin/*', privilege: 'AUTHENTICATED', featureFlag: 'admin' },
+    ];
+
+    describe.each(['public', 'protected'])('defaultAccess %s', (defaultAccess) => {
+      const svc = () => makeService({ guard: { defaultAccess, rules } });
+
+      it.each(['GET', 'HEAD', 'POST'])('matches /REPORTS, /Reports, /reports/ to the /reports rule (%s)', (method) => {
+        for (const path of ['/reports', '/REPORTS', '/Reports', '/reports/', '/REPORTS/', '/reports//']) {
+          expect(svc().findMatchingRule(path, method)?.featureFlag).toBe('reports');
+        }
+      });
+
+      it.each(['GET', 'HEAD', 'POST'])('matches every spelling under a wildcard rule (%s)', (method) => {
+        for (const path of ['/admin/users', '/ADMIN/users', '/Admin/Users/', '/admin/users/']) {
+          expect(svc().findMatchingRule(path, method)?.featureFlag).toBe('admin');
+        }
+      });
+
+      it('still matches nothing for another path', () => {
+        expect(svc().findMatchingRule('/reportsx', 'GET')).toBeNull();
+        expect(svc().findMatchingRule('/other/', 'GET')).toBeNull();
+      });
+    });
+
+    it('lets the stricter decision win when the raw and normalised paths match different rules', () => {
+      // /reports/ matches the wildcard raw, but Express serves it from /reports.
+      const svc = makeService({
+        guard: {
+          defaultAccess: 'public',
+          rules: [
+            { path: '/reports/*', privilege: 'ANONYMOUS' },
+            { path: '/reports', privilege: 'AUTHENTICATED', featureFlag: 'reports' },
+          ],
+        },
+      });
+      expect(svc.findMatchingRule('/reports/', 'GET')?.featureFlag).toBe('reports');
+      expect(svc.findMatchingRule('/reports/summary', 'GET')?.privilege).toBe('ANONYMOUS');
+    });
+  });
+
   describe('log', () => {
     it('should log when debug is true', () => {
       const svc = makeService({ debug: true });

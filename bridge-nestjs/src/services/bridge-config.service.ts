@@ -121,21 +121,45 @@ export class BridgeConfigService {
    * @param operationName - optional GraphQL operation name (e.g. 'listUsers')
    */
   findMatchingRule(path: string, method: string, operationName?: string): RouteRule | null {
-    for (const rule of this.rules) {
-      if (operationName) {
-        // GraphQL request: match against graphqlOperation only
+    if (operationName) {
+      // GraphQL request: match against graphqlOperation only
+      for (const rule of this.rules) {
         if (rule.graphqlOperation && rule.graphqlOperation === operationName) {
           return rule;
         }
-      } else {
-        // REST request: match against path only
-        if (rule.path && this.pathMatches(path, rule.path)) {
-          return rule;
-        }
+      }
+      return null;
+    }
+    // REST request: match against path only.
+    // TBP-1300 — Express routes ignore case and a trailing slash (/REPORTS and
+    // /reports/ reach the /reports handler), so the rules are checked for the
+    // raw path AND its normalised form (lower-case, trailing slashes trimmed),
+    // and the stricter decision wins. Normalising can only add protection.
+    const raw = this.firstPathRule(path, false);
+    const normalised = this.firstPathRule(path, true);
+    const rule = this.strictness(normalised) > this.strictness(raw) ? normalised : raw;
+    if (!rule) this.warnIfPrefixMissed(path);
+    return rule;
+  }
+
+  /** The first REST rule whose path matches (TBP-1300). */
+  private firstPathRule(path: string, normalised: boolean): RouteRule | null {
+    for (const rule of this.rules) {
+      if (rule.path && this.pathMatches(path, rule.path, normalised)) {
+        return rule;
       }
     }
-    if (!operationName) this.warnIfPrefixMissed(path);
     return null;
+  }
+
+  /**
+   * TBP-1300 — how much a rule decision asks of the caller: 0 open to anyone,
+   * 1 signed in, 2 signed in and a flag or a token privilege. No rule means defaultAccess.
+   */
+  private strictness(rule: RouteRule | null): number {
+    if (!rule) return this.defaultAccess === 'public' ? 0 : 1;
+    if (rule.privilege === 'ANONYMOUS') return 0;
+    return rule.featureFlag || rule.tokenPrivilege ? 2 : 1;
   }
 
   private readonly prefixWarned = new Set<string>();
@@ -169,10 +193,15 @@ export class BridgeConfigService {
   /**
    * Check if a path matches a pattern (supports * wildcard)
    */
-  private pathMatches(path: string, pattern: string): boolean {
+  private pathMatches(path: string, pattern: string, normalised = false): boolean {
     // Normalize paths
-    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    const normalizedPattern = pattern.startsWith('/') ? pattern : `/${pattern}`;
+    let normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    let normalizedPattern = pattern.startsWith('/') ? pattern : `/${pattern}`;
+    if (normalised) {
+      // TBP-1300 — compare the way Express routes: case-insensitive, trailing slash optional.
+      normalizedPath = this.normalisePath(normalizedPath);
+      normalizedPattern = this.normalisePath(normalizedPattern);
+    }
 
     // Convert pattern to regex
     const regexPattern = normalizedPattern
@@ -181,6 +210,11 @@ export class BridgeConfigService {
 
     const regex = new RegExp(`^${regexPattern}$`);
     return regex.test(normalizedPath);
+  }
+
+  /** TBP-1300 — lower-case, trailing slashes trimmed ('/' stays '/'). */
+  private normalisePath(p: string): string {
+    return p.toLowerCase().replace(/\/+$/, '') || '/';
   }
 
   /**
