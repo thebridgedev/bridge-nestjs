@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
+import { BridgeDiscoveryCache } from '@nebulr-group/bridge-auth-core';
 import { BridgeConfigService } from './bridge-config.service';
 import { FeatureFlagRequirement } from '../types/config';
 import { readExplanation, type FeatureOffExplanation, type FeatureOffReason } from '../flags/feature-refusal';
@@ -29,6 +30,13 @@ const REASON_RANK: Record<FeatureOffReason, number> = { plan: 0, permission: 1, 
 interface BulkEvaluateResponse {
   flags: FlagEvaluation[];
 }
+
+/**
+ * TBP-918 — whether this app is on Bridge 2027 (it publishes the app's discovery
+ * document). One cache per process, shared by every FeatureFlagService, as in
+ * auth-core's own flag service.
+ */
+const flagDiscovery = new BridgeDiscoveryCache();
 
 /**
  * Service for evaluating feature flags via the backendless API
@@ -187,11 +195,7 @@ export class FeatureFlagService {
     this.configService.log('Bulk evaluating feature flags', { url });
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken }),
-      });
+      const response = await fetch(url, await this.evaluateRequest(accessToken));
 
       if (!response.ok) {
         this.configService.log('Bulk evaluate failed', { status: response.status });
@@ -229,11 +233,7 @@ export class FeatureFlagService {
     this.configService.log('Evaluating single flag', { flag, url });
 
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken }),
-      });
+      const response = await fetch(url, await this.evaluateRequest(accessToken));
 
       if (!response.ok) {
         this.configService.log('Single flag evaluate failed', { flag, status: response.status });
@@ -250,6 +250,28 @@ export class FeatureFlagService {
       this.configService.log('Single flag evaluate error', { flag, error });
       return false;
     }
+  }
+
+  /**
+   * TBP-918 — where the person's token goes, as in auth-core's flag service.
+   * Bridge 2027 (which publishes the app's discovery document) takes it as
+   * `Authorization: Bearer` and refuses it in the body; today's bridge-api reads
+   * it from the body only, so there the request stays exactly as before.
+   */
+  private async evaluateRequest(accessToken: string): Promise<RequestInit> {
+    const on2027 = (await flagDiscovery.get(this.configService.apiBaseUrl, this.configService.appId)) !== null;
+    if (!on2027) {
+      return {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken }),
+      };
+    }
+    return {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({}),
+    };
   }
 
   /**

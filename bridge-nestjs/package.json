@@ -1,6 +1,6 @@
 {
   "name": "@nebulr-group/bridge-nestjs",
-  "version": "0.8.1-legacy-alpha.3",
+  "version": "0.8.1-legacy-alpha.4",
   "description": "Bridge NestJS plugin for authentication, feature flags and plan limits",
   "author": "Nebulr Group",
   "license": "MIT",

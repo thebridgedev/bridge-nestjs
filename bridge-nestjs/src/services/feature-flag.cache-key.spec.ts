@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { BridgeDiscoveryCache } from '@nebulr-group/bridge-auth-core';
 import { FeatureFlagService } from './feature-flag.service';
 import { BridgeConfigService } from './bridge-config.service';
 
@@ -21,6 +22,12 @@ const mockConfigService = {
   appId: 'test-app',
   log: jest.fn(),
 } as unknown as BridgeConfigService;
+
+// TBP-918 — these tests are about today's bridge-api (no discovery document):
+// the token goes in the body. Bridge 2027 is in feature-flag.bearer-2027.spec.ts.
+beforeEach(() => {
+  jest.spyOn(BridgeDiscoveryCache.prototype, 'get').mockResolvedValue(null);
+});
 
 const b64url = (o: object): string =>
   Buffer.from(JSON.stringify(o)).toString('base64url');

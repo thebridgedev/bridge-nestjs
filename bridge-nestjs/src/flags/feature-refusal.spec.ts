@@ -20,7 +20,7 @@ jest.mock('jose', () => ({
 import { ExecutionContext, ForbiddenException, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { CachedFlag } from '@nebulr-group/bridge-auth-core';
+import { BridgeDiscoveryCache, type CachedFlag } from '@nebulr-group/bridge-auth-core';
 
 import { rememberVerifiedUserToken } from '../bridge/verified-request';
 import type { JwtClaims } from '../types/user';
@@ -174,6 +174,9 @@ describe('BridgeAuthGuard (@RequireFeatureFlag, route rules) refusals', () => {
   const claims = { sub: 'user-1', tid: 'tenant-1', role: 'USER', email: 'u@x.test' };
 
   function build(evaluations: Array<{ flag: string; evaluation: Record<string, unknown> }>) {
+    // TBP-918 — today's bridge-api (no discovery document); Bridge 2027 is in
+    // feature-flag.bearer-2027.spec.ts.
+    jest.spyOn(BridgeDiscoveryCache.prototype, 'get').mockResolvedValue(null);
     jest.spyOn(globalThis, 'fetch').mockImplementation((async () => ({
       ok: true,
       status: 200,
