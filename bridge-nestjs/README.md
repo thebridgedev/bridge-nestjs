@@ -43,7 +43,7 @@ import { CurrentActor, Public, type Actor } from '@nebulr-group/bridge-nestjs';
 export class MeController {
   @Get('me')
   me(@CurrentActor() actor: Actor) {
-    return actor; // { kind, id, personId, workspaceId, sessionId, appId, standing }
+    return actor; // { kind, id, personId, workspaceId, sessionId, appId, standing, email }
   }
 
   @Public()

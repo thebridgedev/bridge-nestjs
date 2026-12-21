@@ -19,7 +19,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | You need | 1.0 |
 |---|---|
 | Settings | `BRIDGE_ISSUER` (required), `BRIDGE_APP_KEY` (server only, for counting, limits and the management client), `BRIDGE_WEBHOOK_SECRETS` (only if the app receives webhooks) |
-| Who is calling | `@CurrentActor()`: `{ kind, id, personId, workspaceId, sessionId, appId, standing }` |
+| Who is calling | `@CurrentActor()`: `{ kind, id, personId, workspaceId, sessionId, appId, standing, email }` |
 | A gate | `@RequireFlag('key')`, or a route rule with `featureFlag` |
 | A number | `@RequireQuota('metric')`, `@SyncQuota`, `BridgeQuotaService` |
 | "Count this" | `@Meter('metric')`, `BridgeService.count()` |
