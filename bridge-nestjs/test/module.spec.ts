@@ -42,8 +42,16 @@ describe('BridgeModule against a signing issuer', () => {
         sessionId: 'sess-1',
         appId: APP,
         standing: 'active',
+        email: null,
       });
       expect((await get('/workspace-id', token)).body).toEqual({ workspaceId: 'ws-alpha' });
+    });
+
+    it("gives the Actor the person's email from the verified token", async () => {
+      const withEmail = await issuer.personToken({ email: 'alice@acme.test' });
+      const answer = await get('/me', withEmail);
+      expect(answer.status).toBe(200);
+      expect(answer.body.actor.email).toBe('alice@acme.test');
     });
 
     it.each([
