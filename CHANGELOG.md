@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.15] - 2026-12-23
+
+On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.40 (was 1.0.0-alpha.39) (TBP-1367). Every backend credentials row (31, `test/conformance/backend-credentials.ts`, unchanged) answers as before.
+
+### Added
+
+- **The Actor carries the caller's role and privileges (from auth-core 1.0.0-alpha.40, TBP-1367).** `@CurrentActor()`, `BridgeService.actorOf(request)` and `BridgeService.require` give `role` (`string | null`) and `privileges` (`readonly string[]`), read from the verified credential: a person's from their token; a job's privileges from its token; a key's as Bridge answered when it checked the key; a job and every key have no role (null). The `Actor` type this package exports is auth-core's, where they are optional, like `email`, so an `Actor` built by hand (a test fake) needs none; auth-core always sets them. They are for display and the app's own choices: every gate is best made a feature flag, and they change at the next token renewal (minutes), not at once. The docs and the package's assistant prompts now use the owner's wording for gates. Additive: nothing existing changes.
+
 ## [1.0.0-alpha.14] - 2026-12-21
 
 On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.39 (was 1.0.0-alpha.36) (TBP-1360). Every backend credentials row (31, `test/conformance/backend-credentials.ts`, unchanged) answers as before. auth-core's other changes since alpha.36 (the server sign-in session, alpha.37; `signInMismatch` for front ends, alpha.38; the session's clear answer when Bridge refuses a sign-in, alpha.39) are not used here: `BridgeModule` turns no session on.

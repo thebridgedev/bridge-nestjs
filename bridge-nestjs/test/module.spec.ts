@@ -31,7 +31,7 @@ describe('BridgeModule against a signing issuer', () => {
       expect(answer.headers['www-authenticate']).toBe('Bearer');
     });
 
-    it('gives the handler the verified Actor, with no role or privileges', async () => {
+    it('gives the handler the verified Actor (no role and no privileges when the token names none)', async () => {
       const answer = await get('/me', token);
       expect(answer.status).toBe(200);
       expect(answer.body.actor).toEqual({
@@ -43,8 +43,17 @@ describe('BridgeModule against a signing issuer', () => {
         appId: APP,
         standing: 'active',
         email: null,
+        role: null,
+        privileges: [],
       });
       expect((await get('/workspace-id', token)).body).toEqual({ workspaceId: 'ws-alpha' });
+    });
+
+    it("gives the Actor the person's role and privileges from the verified token", async () => {
+      const withRole = await issuer.personToken({ role: 'ADMIN', privileges: ['users:write', 'reports:read'] });
+      const answer = await get('/me', withRole);
+      expect(answer.status).toBe(200);
+      expect(answer.body.actor).toMatchObject({ role: 'ADMIN', privileges: ['users:write', 'reports:read'] });
     });
 
     it("gives the Actor the person's email from the verified token", async () => {
