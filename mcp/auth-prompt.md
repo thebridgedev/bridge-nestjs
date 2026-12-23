@@ -4,7 +4,7 @@ How `@nebulr-group/bridge-nestjs` 1.0 decides who may call a route: the guard ch
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and the owner can change a flag's rule in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -23,7 +23,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | A sensitive read checked as tightly as a write | `@Strict()` |
 | One specific record ("only the author edits it") | App code, comparing the record's owner with `actor.personId` |
 
-The Actor carries no role and no privileges, on purpose. A role or privilege check in a handler is the mistake `bridge check gates` reports.
+The Actor carries the caller's `role` and `privileges` (from the verified credential; a job and a key have no role), for display and your own choices. Every gate is best made a feature flag: the flag's rule says why, and the owner can change it in the dashboard without a code change.
 
 ## What the guard checks
 
@@ -62,6 +62,8 @@ export class NotesController {
 | `personId` | The person behind the call (also for a personal key), or null |
 | `workspaceId` | The workspace the call acts in, or null when the credential names none |
 | `sessionId`, `appId`, `standing` | The sign-in session, the app, the workspace's standing (`active`, …) |
+| `email` | The person's email, or null for a key or a job |
+| `role`, `privileges` | The person's role (null for a job and every key) and the caller's privileges, from the verified credential: for display and your own choices; they change at the next token renewal |
 
 `@CurrentActor('workspaceId')` gives one field. Outside a decorator, `BridgeService.actorOf(request)` gives the Actor the guard verified, and `BridgeService.require(request, { accept?, featureFlag?, public? })` checks a request yourself exactly as the guard does: it returns the caller or throws the guard's refusal (401, 403 `KEY_ROUTE_NOT_OPEN`, the feature refusal, 402/403 for the workspace, 503). `BridgeService.verify(request)` is the low-level credential check with no route rules (it throws a `BridgeError`: 401, or 503 while Bridge cannot be checked).
 

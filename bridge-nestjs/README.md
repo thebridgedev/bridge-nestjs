@@ -43,7 +43,7 @@ import { CurrentActor, Public, type Actor } from '@nebulr-group/bridge-nestjs';
 export class MeController {
   @Get('me')
   me(@CurrentActor() actor: Actor) {
-    return actor; // { kind, id, personId, workspaceId, sessionId, appId, standing, email }
+    return actor; // { kind, id, personId, workspaceId, sessionId, appId, standing, email, role, privileges }
   }
 
   @Public()
@@ -53,6 +53,8 @@ export class MeController {
   }
 }
 ```
+
+`role` and `privileges` come from the verified credential: a person's from their token, a job's privileges from its token, a key's as Bridge answered when it checked the key; a job and a key have no role (null). They are for display and your own choices: every gate is best made a feature flag, whose rule says why (a privilege, a plan feature or a rollout) and which the owner can change in the dashboard without a code change. They change at the next token renewal (minutes), not at once.
 
 The guard checks `Authorization: Bearer <token>` (a person's access token) or `x-api-key` (a personal, service account or app key):
 
@@ -118,7 +120,7 @@ import { RequireFlag, Flag } from '@nebulr-group/bridge-nestjs';
 reports(@Flag('reports-page-size', 20) pageSize: number) { … }
 ```
 
-Your code never reads a role, a privilege or the plan to decide what someone may do. The flag's rule in Bridge says why: a privilege, a plan feature, a rollout. `@RequireFlag({ any: [...] })` and `{ all: [...] }` take several.
+The flag's rule in Bridge says why: a privilege, a plan feature, a rollout, and the owner can change it in the dashboard without a code change. Your code never reads the plan to decide; the Actor's `role` and `privileges` are for display and your own choices. `@RequireFlag({ any: [...] })` and `{ all: [...] }` take several.
 
 A refusal says why:
 
