@@ -9,7 +9,7 @@ import { bridgeStateOf, requestOf } from '../request-context';
  *
  * Pass a field's name for just that field: `@CurrentActor('workspaceId')`.
  * `role` and `privileges` are for display and the app's own choices: every
- * gate is best made a feature flag, whose rule the owner can change without a
+ * gate is best made a feature flag, whose rule can be changed in the dashboard without a
  * code change.
  */
 export const CurrentActor = createParamDecorator((field: keyof Actor | undefined, context: ExecutionContext) => {
