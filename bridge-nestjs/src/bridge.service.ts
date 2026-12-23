@@ -49,11 +49,12 @@ export interface BridgeFlagReads {
    */
   forRequest(request: RequestLike, hints?: Hints): Promise<FlagSet>;
   /**
-   * The flag results Bridge gives a visitor: public flags only, asked with no
-   * credential. For code with no request, or a route the guard does not cover.
-   * `hints` are facts your server knows; never pass what the visitor sent as
-   * a fact. A flag you have not marked public is absent, so it gives its
-   * fallback.
+   * The flag results Bridge gives a visitor, asked with no credential. For
+   * code with no request, or a route the guard does not cover. Signed-out
+   * visitors see only flags with no rule; any rule waits for sign-in. A flag
+   * with a rule is absent, so it gives its fallback.
+   * `hints` is deprecated: Bridge ignores hints for a visitor, so they change
+   * no answer.
    */
   forVisitor(hints?: Hints): Promise<FlagSet>;
   /**

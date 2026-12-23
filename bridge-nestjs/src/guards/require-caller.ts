@@ -90,7 +90,7 @@ export async function requireCaller(
   const readFlags = (): Promise<FlagSet> => {
     // Flags are read for the caller that checked out, a person or a key, never with a credential that failed its check.
     // With no caller (an open route nobody signed in to, or one whose credential failed) Bridge answers as it does for
-    // any visitor: public flags only, with no credential sent. The route's own key is never used for a stranger.
+    // any visitor: only flags with no rule, with no credential sent. The route's own key is never used for a stranger.
     flags ??= actor === null ? server.flags.forVisitor() : checked !== null ? Promise.resolve(checked) : server.flags.forRequest(credentials as RequestLike, {}, workspaceOption(actor, request));
     return flags;
   };

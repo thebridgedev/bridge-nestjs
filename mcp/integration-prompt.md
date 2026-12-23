@@ -110,7 +110,7 @@ The guard reads `Authorization: Bearer <access token>` (a person) or `x-api-key`
 ## Where to go next
 
 - **auth** (`get_integration_guide topic=auth framework=nestjs`, `bridge guide nestjs auth`): the guard, keys, `@AcceptAuth`, `@Strict`.
-- **feature-flags**: `@RequireFlag`, `@Flag`, rules, public flags.
+- **feature-flags**: `@RequireFlag`, `@Flag`, rules, flags for visitors.
 - **billing**: plan limits, plan features, reading the workspace's plan, the refusals your frontend reads.
 - **team**: the workspace, members and invites from the server, webhooks for team changes.
 - Shared guides: `fit-together` (how roles, plans, limits and flags fit) before setting up any of them; `mechanisms` for how limits and upgrades work.
