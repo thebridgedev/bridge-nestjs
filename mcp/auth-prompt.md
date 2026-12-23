@@ -4,7 +4,7 @@ How `@nebulr-group/bridge-nestjs` 1.0 decides who may call a route: the guard ch
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and the owner can change a flag's rule in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -23,7 +23,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | A sensitive read checked as tightly as a write | `@Strict()` |
 | One specific record ("only the author edits it") | App code, comparing the record's owner with `actor.personId` |
 
-The Actor carries the caller's `role` and `privileges` (from the verified credential; a job and a key have no role), for display and your own choices. Every gate is best made a feature flag: the flag's rule says why, and the owner can change it in the dashboard without a code change.
+The Actor carries the caller's `role` and `privileges` (from the verified credential; a job and a key have no role), for display and your own choices. Every gate is best made a feature flag: the flag's rule says why, and it can be changed in the dashboard without a code change.
 
 ## What the guard checks
 
