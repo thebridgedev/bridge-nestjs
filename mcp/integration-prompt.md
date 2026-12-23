@@ -30,7 +30,7 @@ There is no API base URL and no app id setting: everything else (key set, revoca
 
 ## Prerequisites
 
-1. An app on Bridge. Over MCP: `create_app`, or `use_app` for an existing one. From a terminal (CLI 1.0, `npm i -g @nebulr-group/bridge-cli@alpha`): `bridge auth login`, then `bridge app create --name "<name>"` or `bridge app use <id>`.
+1. An app on Bridge. Over MCP: `create_app`, or `use_app` for an existing one. From a terminal (CLI 1.0, `npm i -g @nebulr-group/bridge-cli@alpha`): `bridge auth login`, then choose the app: `bridge app list`, then `bridge app use <id>` for one the developer has, or `bridge app create --name "<name>"` for a new one, which it chooses.
 2. The app's issuer. Over MCP: `get_environment_info` (`issuer`). From a terminal: `bridge app get`, or let `bridge app setup --var BRIDGE_ISSUER --dotenv .env --url <frontend origin>` write it into the backend's `.env` (it also adds the frontend's origin as a browser origin and its `/auth` page as the email-links address).
 3. NestJS 10, 11 or 12, Node 20.19 or later.
 
