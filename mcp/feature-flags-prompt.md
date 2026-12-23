@@ -20,7 +20,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | Several flags | `@RequireFlag({ any: ['a', 'b'] })` or `{ all: [...] }` |
 | A value inside the handler (a page size, a variant) | `@Flag('key', fallback)` as a parameter |
 | Several values, or a reason | `@Flags()` (a `FlagSet`) or `BridgeService.flags.forRequest(request)` |
-| Code with no request, for anyone (startup, a public job) | `BridgeService.flags.forVisitor(hints)`: public flags only |
+| Code with no request, for anyone (startup, a public job) | `BridgeService.flags.forVisitor()`: only flags with no rule |
 | A scheduled job or admin task for one workspace | `BridgeService.flags.forWorkspace(workspaceId)` and `quota(metric, { workspace })`, with the app key |
 
 All of them need the module (`BridgeModule.forRoot(...)`, see the integration guide) and the guard on the route: the guard reads the caller's results once per request and the decorators use them.
@@ -91,13 +91,13 @@ Who should get a feature (everyone, a share, a plan, named workspaces) is the de
 There is nothing to keep current. For each request the guard asks Bridge for the caller's results, once, and the decorators share that answer. A flag turned off, a rule changed or a plan upgraded in Bridge applies from the next request: no restart, no cache to clear, and no live connection to hold open. Bridge sends no webhook for flag changes, and the server needs none.
 
 - **Signed-in callers and keys:** asked per request, never cached across requests.
-- **Visitors** (a `@Public()` route with no credential, or `flags.forVisitor()`): only flags marked public give a result; an answer is kept 10 seconds per set of facts, so a busy public route does not ask Bridge each time.
+- **Visitors** (a `@Public()` route with no credential, or `flags.forVisitor()`): only flags with no rule give a result; any rule waits for sign-in. An answer is kept 10 seconds, so a busy public route does not ask Bridge each time.
 - **A long-running job:** ask again at each unit of work instead of keeping one `FlagSet` for the job's life.
 - **When Bridge cannot answer:** every flag gives its fallback, so a gate stays closed (`@RequireFlag` refuses) and `@Flag` returns the fallback you wrote.
 
-## Public flags
+## Flags for visitors
 
-A flag marked public (`bridge flag create <key> --public`, or `bridge flag update <key> --public`) is what Bridge shows anyone, signed in or not. On a `@Public()` route a flag that is not public is absent: `@RequireFlag` on it refuses `403 FEATURE_OFF` and `@Flag` gives its fallback. Nothing is sent with the question, so the app key never speaks for a stranger.
+Signed-out visitors see only flags with no rule; any rule waits for sign-in. A flag that is on with no rule is what Bridge shows anyone, signed in or not. On a `@Public()` route a flag with a rule is absent: `@RequireFlag` on it refuses `403 FEATURE_OFF` and `@Flag` gives its fallback. Nothing is sent with the question, so the app key never speaks for a stranger.
 
 ```ts
 @Public()
@@ -105,7 +105,7 @@ A flag marked public (`bridge flag create <key> --public`, or `bridge flag updat
 banner(@Flag('signup-banner', false) show: boolean) { … }
 ```
 
-For code with no request: `this.bridge.flags.forVisitor({ country: 'SE' })` with facts your server knows.
+For code with no request: `this.bridge.flags.forVisitor()`. Its `hints` argument is deprecated: Bridge ignores hints for a visitor.
 
 ## A scheduled job: one workspace, no request
 
